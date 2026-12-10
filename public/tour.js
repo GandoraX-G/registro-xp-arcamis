@@ -46,11 +46,13 @@
     card.style.width=cw+'px';
     if(!t){
       ring.style.display='none';
+      if(layer)layer.classList.add('tour-dim');
       card.style.left=((vw-cw)/2)+'px';
       card.style.top=Math.max(16,(vh-(card.offsetHeight||200))/2)+'px';
       return;
     }
     const r=t.getBoundingClientRect();
+    layer.classList.remove('tour-dim');
     ring.style.display='block';
     ring.style.left=(r.left-6)+'px';
     ring.style.top=(r.top-6)+'px';
@@ -69,7 +71,7 @@
   function paint(){
     const s=steps[idx];
     card.innerHTML='<div class="tour-meta">Passo '+(idx+1)+' di '+steps.length+'</div>'
-      +'<h3>'+s.title+'</h3>'
+      +'<h3 id="tourTitle">'+s.title+'</h3>'
       +'<p>'+s.text+'</p>'
       +'<div class="tour-actions">'
       +'<button type="button" class="quiet" id="tourSkip">Salta</button>'
@@ -79,6 +81,7 @@
     card.querySelector('#tourSkip').onclick=()=>close(true);
     card.querySelector('#tourBack').onclick=()=>go(idx-1);
     card.querySelector('#tourNext').onclick=()=>{if(idx===steps.length-1)close(true);else go(idx+1)};
+    card.querySelector('#tourNext').focus({preventScroll:true});
     const t=target();
     if(t)t.scrollIntoView({block:'center',behavior:'smooth'});
     settle(12);
@@ -119,11 +122,11 @@
   }
 
   function onMove(){requestAnimationFrame(place)}
-  function onKey(e){if(e.key==='Escape')close(true)}
+  function onKey(e){if(e.key==='Escape'&&!document.querySelector('#modal.open'))close(true)}
 
   function start(role){
     if(!me)return;
-    if(layer)layer.remove();
+    if(layer)close(false);
     steps=build(role||me.role||'viewer');
     idx=0;
     layer=document.createElement('div');
@@ -133,7 +136,7 @@
     card=document.createElement('div');
     card.id='tourCard';
     card.setAttribute('role','dialog');
-    card.setAttribute('aria-live','polite');
+    card.setAttribute('aria-labelledby','tourTitle');
     layer.appendChild(ring);
     layer.appendChild(card);
     document.body.appendChild(layer);
