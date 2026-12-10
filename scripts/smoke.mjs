@@ -42,6 +42,8 @@ ok('sessione falsa respinta', badSession.status === 401, 'status ' + badSession.
 
 const player = await call('players', { method: 'POST', cookie, body: { name: 'Aria Test', class: 'Ladra', race: 'Elfa', level: '3' } });
 ok('creazione PG', player.status === 201 && !!player.data.id, JSON.stringify(player.data));
+const playerList = await call('players', { cookie });
+ok('elenco PG disponibile', playerList.status === 200 && Array.isArray(playerList.data) && playerList.data.some(p => p.id === player.data.id), JSON.stringify(playerList.data));
 
 const today = new Date();
 const date = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0') + '-' + String(today.getDate()).padStart(2, '0');
