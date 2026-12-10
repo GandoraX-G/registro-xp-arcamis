@@ -253,3 +253,42 @@ button.link,button.quiet,button.action,.nav button{border-radius:8px}
 #tourCard button:disabled{opacity:.45;cursor:default}
 @media (max-width:640px){#tourCard{left:10px !important;right:10px;width:auto !important;bottom:10px;top:auto !important}}
 #tourLayer.tour-dim{background:rgba(4,7,16,.74)}
+/* Schermi medi: la pagina non deve allargarsi oltre lo schermo */
+@media(max-width:1099px){
+  .side,.main{min-width:0}
+  .grid{grid-template-columns:1fr}
+  .top{align-items:flex-start;flex-direction:column}
+  .top-actions{width:100%;flex-wrap:wrap}
+}
+@media(max-width:850px){
+  .main{overflow-x:clip}
+}
+@media(max-width:560px){
+  .filters>*{min-width:0}
+  .filters>input{flex:1 1 100%}
+}
+.top{flex-wrap:wrap}
+.top-actions{flex-wrap:wrap}
+.rank{grid-template-columns:25px minmax(0,1fr) auto}
+.rank .link{overflow-wrap:anywhere;text-align:left}
+.panelhead h2{min-width:0}
+/* Barra in basso: il nome resta leggibile dai lettori di schermo */
+@media(max-width:760px){
+  .navtab .navlabel{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
+}
+/* Filtri del registro su telefono: etichette sempre sopra il proprio campo */
+@media(max-width:560px){
+  .filters{display:grid;grid-template-columns:1fr 1fr;gap:8px;align-items:end}
+  .filters>input{grid-column:1/-1}
+  .filters>.compact-label{min-width:0}
+  .filters .compact-label input{width:100%}
+  .filters>select,.filters>button{width:100%;min-width:0}
+}
+/* Modale sopra la barra in basso, con i pulsanti sempre raggiungibili */
+.modal{z-index:60}
+@media(max-width:560px){
+  .modal.open{align-items:flex-start;padding:10px}
+  .dialog{max-height:calc(100svh - 20px);padding:16px}
+  .dialog .buttons{position:sticky;bottom:-16px;margin:0 -16px -16px;padding:10px 16px;background:#17223a;border-top:1px solid var(--line)}
+  td .tag{justify-self:start}
+}
