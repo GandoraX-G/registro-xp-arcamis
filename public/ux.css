@@ -92,6 +92,10 @@ table.ux-table-empty thead{display:none}
 .authbox h1{text-align:center}
 .authbox>.sub,.authbox>.badge{text-align:center}
 
+@media(min-width:761px){
+  .side .nav .navshort,.side .nav .ux-more{display:none!important}
+}
+
 @media(max-width:760px){
   /* 1. Nav */
   .side .nav .navtab:not(.ux-primary):not(.ux-more){display:none!important}
