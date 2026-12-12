@@ -716,3 +716,10 @@ tbody tr:last-child td { border-bottom: 0; }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }
 }
+
+/* Intestazione mobile: le azioni vanno su due righe, senza tagliare il testo */
+@media(max-width:760px){
+  .top-actions{display:grid;grid-template-columns:1fr 1fr;gap:6px;width:100%}
+  .top-actions>button{width:100%;min-width:0;min-height:44px;padding:7px 8px;font-size:13px;white-space:nowrap}
+  .top-actions #gsearch{flex:none;width:100%;font-size:13px;padding:7px 8px;display:block}
+}
