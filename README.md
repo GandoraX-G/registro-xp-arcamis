@@ -18,7 +18,7 @@ La registrazione è disattivata. Solo un amministratore può creare credenziali,
 
 - Panoramica con statistiche, classifica XP, andamento mensile, prossimi appuntamenti, compleanni vicini e promemoria per il livello successivo.
 - Schede PG con classe, stirpe, livello calcolato dagli XP sulla scala D&D 5e, XP mancanti al livello successivo, origine, allineamento, stato (Attivo/Inattivo), compleanno, ritratto, note e dettagli.
-- Collegamento Google Fogli modificabile solo da un amministratore.
+- Collegamento Google Fogli modificabile solo da un amministratore. Il pulsante «Aggiorna tutte le schede», nella sezione Avventurieri, legge in una volta i fogli di tutti i PG collegati. Il pulsante «Aggiorna dalla scheda» legge dalla scheda del PG nome, classe e sottoclasse, stirpe, livello, allineamento, origine, giocatore, caratteristiche, PF, CA, velocità, iniziativa, abilità, tratti, oggetti equipaggiati, lingue e competenze. Gli XP del foglio non vengono mai letti: restano quelli del registro. Il livello del foglio si vede nel blocco «Scheda Google» come «Livello della scheda», separato dal livello grande, che viene dagli XP del registro. Prima di salvare il registro controlla le celle delle etichette («CLASS(ES) & LEVEL(S)», «RACE», «LEVEL», «ALIGNMENT:», «BACKGROUND:» e simili): se la scheda usa un modello diverso l'aggiornamento si ferma e non scrive niente; i singoli campi con l'etichetta fuori posto restano fuori e vengono segnalati.
 - Ricerca, filtri e ordinamento di PG e sessioni, con filtri salvabili nel browser.
 - Calendario delle sessioni programmate con disponibilità dei partecipanti.
 - Ispirazione eroica e oggetti ottenuti per ogni PG.

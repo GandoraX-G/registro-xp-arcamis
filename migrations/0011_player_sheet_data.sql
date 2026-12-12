@@ -1,0 +1,1 @@
+ALTER TABLE players ADD COLUMN sheet_data TEXT NOT NULL DEFAULT '';
