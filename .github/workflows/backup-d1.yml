@@ -1,26 +1,53 @@
+# Backup del database D1 ogni notte, più il ripristino a mano.
+# L'archivio sta su GitHub per un anno. Se ci sono i secret R2_* ne tiene
+# anche una copia nel bucket R2 indicato, fuori da GitHub.
 name: Backup del database D1
 
 on:
   schedule:
-    - cron: '0 4 * * 1'
+    - cron: '0 3 * * *'
   workflow_dispatch:
 
 jobs:
   backup:
     runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      R2_BUCKET: ${{ secrets.R2_BUCKET }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
       - run: npm ci --omit=dev || npm install --omit=dev
+
       - name: Esporta il database
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: npx wrangler d1 export arcamis-register --remote --output "backup-$(date +%F).sql"
+        run: |
+          set -e
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::error::Manca il secret CLOUDFLARE_API_TOKEN"; exit 1
+          fi
+          npx wrangler d1 export arcamis-register --remote --output "backup-$(date +%F).sql"
+          ls -l backup-*.sql
+
       - uses: actions/upload-artifact@v4
         with:
-          name: d1-backup
+          name: d1-backup-${{ github.run_id }}
           path: backup-*.sql
-          retention-days: 90
+          retention-days: 365
+
+      - name: Copia nel bucket R2
+        if: env.R2_BUCKET != ''
+        env:
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        run: |
+          set -e
+          if [ -z "$R2_ACCESS_KEY_ID" ]; then
+            echo "::warning::R2_BUCKET impostato ma mancano R2_ACCESS_KEY_ID e R2_SECRET_ACCESS_KEY: salto la copia su R2."
+            exit 0
+          fi
+          FILE="backup-$(date +%F).sql"
+          npx wrangler r2 object put "$R2_BUCKET/$FILE" --file "$FILE" --remote
+          echo "Copiato $FILE nel bucket $R2_BUCKET."

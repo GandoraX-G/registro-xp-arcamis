@@ -281,3 +281,4 @@ button.link,button.quiet,button.action,.nav button{border-radius:8px}
   .dialog .buttons{position:sticky;bottom:-16px;margin:0 -16px -16px;padding:10px 16px;background:#17223a;border-top:1px solid var(--line)}
   td .tag{justify-self:start}
 }
+.sheet-stale{color:var(--gold)}

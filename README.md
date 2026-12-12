@@ -29,7 +29,9 @@ La registrazione è disattivata. Solo un amministratore può creare credenziali,
 - Archivio dei PG ritirati con ripristino riservato all’amministratore.
 - Cestino di voci XP e diari di sessione con recupero per editor e amministratore.
 - Ripristino guidato del backup JSON in modalità unione.
-- Cambio password personale e promemoria configurabili.
+- Cambio password personale, verifica in due passaggi (codice TOTP di un’app di autenticazione) e promemoria configurabili.
+- Ogni pulsante di aggiornamento delle schede scrive nel riquadro dell’esito quali schede non sono state lette, con il motivo, e permette di riprovare solo quelle. Su ogni PG si vede quando la scheda è stata letta l’ultima volta o perché la lettura è fallita.
+- Il ritratto di un PG viene salvato anche come copia ridotta (96 px), così la lista non scarica ogni volta l’immagine originale.
 - Interfaccia adattabile a telefono e computer, installabile come PWA.
 
 ## Database e distribuzione
@@ -48,6 +50,8 @@ Non ruotare `PASSWORD_PEPPER` senza reimpostare le password: gli hash precedenti
 
 ### Migrazioni
 
+`.github/workflows/d1-migrate.yml` applica le migrazioni da solo a ogni push su `main` e controlla alla fine che non ne restino in attesa. Si può anche avviare a mano da Actions.
+
 Applicare i file in ordine su un database nuovo:
 
 ```bash
@@ -62,6 +66,10 @@ npx wrangler d1 migrations apply arcamis-register --remote  # database online
 - `0005_performance_indexes.sql`: indici per pulizia sessioni, rate limit e audit.
 - `0006_diary_trash_and_drop_attendance.sql`: cestino dei diari di sessione e rimozione della marcatura presenze (le disponibilità del calendario restano).
 - `0007_session_signature.sql`: firma delle sessioni, con l’account che ha inserito ogni voce XP.
+- `0013_sheet_read_state.sql`: data ed esito dell’ultima lettura della scheda Google di ogni PG.
+- `0014_session_uid.sql`: identificatore stabile delle sessioni, così rinominare un diario non stacca più le voci XP.
+- `0015_portrait_thumb.sql`: copia ridotta del ritratto del PG.
+- `0016_user_totp.sql`: secondo codice (TOTP) per gli account che lo attivano.
 
 Se `migrations apply` risponde `duplicate column name: level`, il database è stato creato senza la tabella di bookkeeping `d1_migrations` (per esempio con SQL eseguito a mano). In quel caso applica solo la migrazione mancante dal file, che è idempotente:
 
@@ -118,11 +126,11 @@ A ogni modifica di CSS o JS:
 
 ## Backup
 
-Il backup completo JSON è disponibile dall’area amministrazione e registra `last_backup_at`. Cloudflare Pages non supporta Cron Trigger: per un backup automatico serve un Worker separato con binding D1 e bucket R2, da distribuire a parte. Finché non è attivo, scaricare il backup con regolarità.
+Il backup completo JSON è disponibile dall’area amministrazione e registra `last_backup_at`. La pipeline `.github/workflows/backup-d1.yml` esporta il database ogni notte e tiene l’archivio un anno. Se imposti i secret `R2_BUCKET`, `R2_ACCESS_KEY_ID` e `R2_SECRET_ACCESS_KEY` ne tiene anche una copia nel bucket R2, fuori da GitHub. Cloudflare Pages non supporta Cron Trigger: per un backup automatico serve un Worker separato con binding D1 e bucket R2, da distribuire a parte. Finché non è attivo, scaricare il backup con regolarità.
 
 ## Lavoro residuo noto
 
-- Suddivisione di `app.js`/`enhanced.js` in moduli ES (oggi sono stati rimossi i duplicati morti, ma i file restano monolitici).
+- Restano due file grandi: `app.js` (pagine e maschere) ed `enhanced.js` (viste avanzate). La lettura delle schede e l’esito dell’aggiornamento sono già in `sheets.js`; il passo successivo è dividere il resto in moduli.
 - Tabella `sessions` con id stabile al posto della chiave `(date, type, title)` del diario.
 - Paginazione e aggregati SQL per archivi molto grandi.
 - Passkey/MFA per gli account amministratore.

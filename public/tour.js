@@ -12,6 +12,8 @@
     addEntry:{title:'Singolo XP',text:'Qui aggiungi o togli XP a un solo PG. Utile per una correzione veloce.',page:'home',sel:'#addEntry'},
     players:{title:'Le schede PG',text:'Qui cerchi, filtri e ordini i personaggi. Premi una scheda per aprire la sua storia.',page:'players',sel:'.player-toolbar'},
     newPlayer:{title:'Nuovo avventuriero',text:'Qui aggiungi un PG. Il collegamento a Google Fogli lo imposta solo l’amministratore.',page:'players',sel:'#newPlayer'},
+    sheetSync:{title:'Aggiorna tutte le schede',text:'Questo pulsante legge i fogli Google di tutti i PG, a blocchi. Se una scheda non si legge, qui sotto compare l’elenco con il motivo e il pulsante per riprovare solo quelle.',page:'players',sel:'#syncSheets'},
+    sheetState:{title:'Stato della scheda',text:'Su ogni PG la riga in basso dice se il foglio Google è stato letto e quando. Se la lettura non riesce, la riga lo segnala.',page:'players',sel:'#pcards'},
     sessions:{title:'Il Registro',text:'Qui trovi tutte le sessioni. Apri una riga per leggere partecipanti, XP e diario.',page:'sessions',sel:'#sessionRows'},
     trash:{title:'Il Cestino',text:'Qui recuperi le voci XP e i diari eliminati.',page:'sessions',sel:'#openTrash'},
     calendar:{title:'Il Calendario',text:'Qui vedi le sessioni programmate, mese per mese.',page:'calendar',sel:'.calendar-grid'},
@@ -19,7 +21,7 @@
     notes:{title:'Note sui PG',text:'Qui i master annotano azioni compiute e conseguenze future.',page:'notes',sel:'.main'},
     newNote:{title:'Nuova nota',text:'Qui scrivi una nota su un personaggio.',page:'notes',sel:'#newNote'},
     docs:{title:'Documentazione',text:'Qui trovi lore, cronache, libri, regole XP e quota di gilda.',page:'docs',sel:'.docs-toc'},
-    account:{title:'Il tuo account',text:'«Cambia password» aggiorna la password. «Esci» chiude la sessione.',page:'home',sel:'#changePassword'},
+    account:{title:'Il tuo account',text:'«Cambia password» aggiorna la password, «Sicurezza» attiva un secondo codice al login. «Esci» chiude la sessione.',page:'home',sel:'#changePassword'},
     adminNav:{title:'La sezione Admin',text:'Questa voce è solo per l’amministratore. Contiene account, dati e backup.',page:'admin',sel:'[data-page="admin"]'},
     newUser:{title:'Gli account',text:'Qui crei un account, scegli il ruolo e reimposti una password.',page:'admin',sel:'#newUser'},
     backup:{title:'Il backup',text:'Qui scarichi il backup completo del registro. Fallo con regolarità.',page:'admin',sel:'#backup'},
@@ -30,8 +32,8 @@
 
   function build(role){
     const base=[S.welcome,S.nav,S.home];
-    const viewer=[S.players,S.sessions,S.calendar,S.notes,S.docs,S.account,S.end];
-    const editor=[S.newSession,S.addEntry,S.players,S.newPlayer,S.sessions,S.trash,S.calendar,S.newplan,S.notes,S.newNote,S.docs,S.account,S.end];
+    const viewer=[S.players,S.sheetState,S.sessions,S.calendar,S.notes,S.docs,S.account,S.end];
+    const editor=[S.newSession,S.addEntry,S.players,S.newPlayer,S.sheetSync,S.sheetState,S.sessions,S.trash,S.calendar,S.newplan,S.notes,S.newNote,S.docs,S.account,S.end];
     const admin=[S.adminNav,S.newUser,S.backup,S.restore,S.settings,S.end];
     if(role==='admin')return base.concat(editor.slice(0,-1),admin);
     if(role==='editor')return base.concat(editor);
