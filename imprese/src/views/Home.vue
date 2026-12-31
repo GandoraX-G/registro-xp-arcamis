@@ -67,14 +67,14 @@ const eMaster = () => sessione.utente?.ruolo === 'master'
 </script>
 
 <template>
-  <section class="card oro">
+  <section id="sezione-imprese" class="card oro">
     <h2>Le Imprese del Regno</h2>
     <p class="muto">
       Crea e gestisci Imprese e Licenze: fondazione guidata, contratti, chiusura del mese, sanzioni e alleanze.
       I dati sono salvati sul server: ogni giocatore vede le Imprese collegate ai suoi soci, il master le vede tutte.
     </p>
     <div class="riga">
-      <button class="btn primario" @click="emit('nuova')">+ Nuova Impresa</button>
+      <button id="nuova-impresa" class="btn primario" @click="emit('nuova')">+ Nuova Impresa</button>
     </div>
   </section>
 

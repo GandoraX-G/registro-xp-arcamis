@@ -272,7 +272,7 @@ const ultimaChiusura = computed(() => {
       Gli account (utenti, ruoli, password, accessi) si gestiscono dal Registro: gli amministratori sono i master, gli altri account sono i giocatori.
     </p>
     <div class="riga">
-      <button class="btn" @click="esportaBackup">Esporta backup JSON</button>
+      <button id="master-backup" class="btn" @click="esportaBackup">Esporta backup JSON</button>
       <label class="btn">
         Importa backup JSON
         <input type="file" accept=".json,application/json" hidden @change="onFile" />
@@ -287,7 +287,7 @@ const ultimaChiusura = computed(() => {
   <div v-if="errore" class="avviso-box errore">{{ errore }}</div>
 
   <!-- Imprese -->
-  <section class="card">
+  <section id="master-imprese" class="card">
     <h3>Imprese salvate ({{ stato.imprese.length }})</h3>
     <p v-if="stato.imprese.length === 0" class="muto">Nessuna Impresa. Un giocatore può fondarne una dalla sua schermata «Imprese», oppure importa un backup.</p>
     <div v-else class="campo">
@@ -329,7 +329,7 @@ const ultimaChiusura = computed(() => {
     </section>
 
     <!-- Collegamenti giocatori -->
-    <section class="card">
+    <section id="master-collegamenti" class="card">
       <h3>Giocatori e soci</h3>
       <p class="piccolo muto">
         Ogni socio può avere un solo giocatore collegato. Un giocatore vede e gestisce l'Impresa solo se è collegato a un suo socio.

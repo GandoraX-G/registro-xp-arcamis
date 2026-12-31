@@ -182,6 +182,8 @@ export interface Utente {
   username: string
   ruolo: RuoloUtente
   attivo: boolean
+  /** Account «player» del Registro: può usare solo Imprese & Licenze, non il Registro. */
+  soloImprese?: boolean
 }
 
 export interface Giocatore {

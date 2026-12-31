@@ -11,6 +11,7 @@ Registro web privato della campagna, pubblicato su Cloudflare Pages e salvato in
 - **Amministratore:** accesso completo; crea account, modifica i ruoli, elimina le credenziali di editor e visualizzatori, importa/esporta dati, gestisce collegamenti Google Fogli, backup e ripristino, ripristina i PG archiviati. L’account `arcamis-admin` è protetto: per eliminarlo, declassarlo o disattivarlo serve il secret `ADMIN_DELETE_SECRET`.
 - **Editor:** consulta tutto e può aggiungere o modificare PG, registrare/correggere/togliere XP (anche con voci negative), eliminare sessioni, scrivere il diario, gestire calendario, ispirazioni e oggetti, archiviare personaggi.
 - **Visualizzatore:** consulta tutti i PG, il registro, le schede, i diari, il calendario e le presenze senza poter cambiare dati.
+- **Player:** può usare solo Imprese & Licenze. Al login viene portato direttamente su `/imprese/`; le API del Registro rispondono 403. Gli account Player si creano e si gestiscono come gli altri dalla sezione Admin.
 
 La registrazione è disattivata. Solo un amministratore può creare credenziali, disattivarle, riattivarle, reimpostare password o cambiare ruolo. Tutti gli account attivi vedono lo stesso archivio completo.
 
@@ -39,7 +40,8 @@ La registrazione è disattivata. Solo un amministratore può creare credenziali,
 La sezione **Imprese & Licenze di Arcamis** (gestione delle Imprese dei giocatori, chiusura mese, sanzioni, alleanze e Joint Venture) vive nello stesso sito, alla pagina https://arcamis-register.pages.dev/imprese/ , ed è raggiungibile dal collegamento «Imprese» nella navigazione del Registro.
 
 - **Un solo accesso:** si entra dal Registro. Imprese & Licenze legge la sessione già aperta (stesso cookie `__Host-arcamis_session`, stesse tabelle `users` e `sessions`); dalla sua schermata «Accesso richiesto» si torna alla pagina principale per fare login.
-- **Ruoli:** gli account con ruolo `admin` del Registro sono i **master** delle Imprese (vedono tutte le Imprese, usano la Vista Master); gli account `editor` e `viewer` sono **giocatori** (vedono solo le Imprese a cui sono collegati come soci). Account disattivati nel Registro non possono usare la sezione.
+- **Ruoli:** gli account con ruolo `admin` del Registro sono i **master** delle Imprese (vedono tutte le Imprese, usano la Vista Master); gli account `editor`, `viewer` e `player` sono **giocatori** (vedono solo le Imprese a cui sono collegati come soci). Il ruolo `player` accede solo a questa sezione: dal login del Registro viene rimandato a `/imprese/` e non può usare le altre API del Registro. Account disattivati nel Registro non possono usare la sezione.
+- **Aspetto e guida:** l'interfaccia usa lo stesso tema del Registro (blu notte, oro, barra laterale su desktop e barra in basso su telefono). Al primo accesso parte un tour guidato, diverso per master e giocatore; si riapre con «✦ Guida».
 - **Account:** non si gestiscono da Imprese & Licenze ma dalla sezione Admin del Registro (utenti, ruoli, password, TOTP, attivazione). Nella Vista Master si collegano soltanto i giocatori ai soci delle Imprese.
 - **Dati:** tabelle D1 `imprese`, `impresa_giocatori`, `chiusure`, `storico_azioni`, `alleanze` (migrazione `0017_imprese_licenze.sql`); le Imprese e le alleanze sono separate dagli altri dati del Registro (PG, XP, diari).
 - **API:** Pages Function dedicata `functions/api/licenze/[[percorso]].js`, che risponde sotto `/api/licenze/...` e ha la precedenza sulla Function generica `/api/...` del Registro; gli altri indirizzi `/api/...` restano al Registro.
@@ -88,6 +90,7 @@ npx wrangler d1 migrations apply arcamis-register --remote  # database online
 - `0015_portrait_thumb.sql`: copia ridotta del ritratto del PG.
 - `0016_user_totp.sql`: secondo codice (TOTP) per gli account che lo attivano.
 - `0017_imprese_licenze.sql`: tabelle della sezione Imprese & Licenze (usa `users` per gli account).
+- `0018_ruolo_player.sql`: nuovo ruolo account `player` (solo Imprese & Licenze), ricostruendo `users`, `sessions` e `impresa_giocatori` senza perdere dati.
 
 Se `migrations apply` risponde `duplicate column name: level`, il database è stato creato senza la tabella di bookkeeping `d1_migrations` (per esempio con SQL eseguito a mano). In quel caso applica solo la migrazione mancante dal file, che è idempotente:
 
