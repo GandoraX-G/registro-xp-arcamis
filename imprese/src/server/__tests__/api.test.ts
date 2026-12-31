@@ -50,7 +50,7 @@ function base64Url(bytes: Uint8Array): string {
 }
 
 /** Crea un utente del Registro (ruolo admin/editor/viewer) e restituisce il suo id. */
-async function creaUtente(username: string, role: 'admin' | 'editor' | 'viewer', active = 1): Promise<string> {
+async function creaUtente(username: string, role: 'admin' | 'editor' | 'viewer' | 'player', active = 1): Promise<string> {
   const id = 'us_' + username
   await esegui(
     db(),
@@ -96,6 +96,7 @@ let cookieEditor = ''
 let cookieViewer1 = ''
 let cookieViewer2 = ''
 let cookieSpento = ''
+let cookiePlayer = ''
 let idEditor = ''
 let idViewer1 = ''
 let idViewer2 = ''
@@ -106,6 +107,8 @@ beforeAll(async () => {
   idViewer1 = await creaUtente('giocatore2', 'viewer')
   idViewer2 = await creaUtente('giocatore3', 'viewer')
   const idSpento = await creaUtente('spento', 'viewer', 0)
+  const idPlayer = await creaUtente('player1', 'player')
+  cookiePlayer = await apriSessione(idPlayer)
   cookieAdmin = await apriSessione(idAdmin)
   cookieEditor = await apriSessione(idEditor)
   cookieViewer1 = await apriSessione(idViewer1)
@@ -137,6 +140,20 @@ describe('Accesso unificato con il Registro', () => {
     expect(editor.dati.utente).toMatchObject({ username: 'giocatore1', ruolo: 'giocatore' })
     const viewer = await chiama('GET', '/sessione', { cookie: cookieViewer1 })
     expect(viewer.dati.utente).toMatchObject({ username: 'giocatore2', ruolo: 'giocatore' })
+  })
+
+  it("il ruolo player del Registro è un giocatore con solo Imprese: soloImprese è vero", async () => {
+    const player = await chiama('GET', '/sessione', { cookie: cookiePlayer })
+    expect(player.dati.utente).toMatchObject({ username: 'player1', ruolo: 'giocatore', soloImprese: true })
+    const editor = await chiama('GET', '/sessione', { cookie: cookieEditor })
+    expect(editor.dati.utente.soloImprese).toBe(false)
+    // Anche il player vede solo le Imprese a cui è collegato.
+    const impresa = await fonda(cookieEditor)
+    const elenco = await chiama('GET', '/imprese', { cookie: cookiePlayer })
+    expect(elenco.stato).toBe(200)
+    expect(elenco.dati.imprese).toHaveLength(0)
+    const vietato = await chiama('GET', `/imprese/${impresa.id}`, { cookie: cookiePlayer })
+    expect(vietato.stato).toBe(403)
   })
 
   it('una sessione di un utente disattivato nel Registro non vale', async () => {
@@ -299,7 +316,7 @@ describe('Funzioni del master', () => {
     const r = await chiama('GET', '/master/giocatori', { cookie: cookieAdmin })
     expect(r.stato).toBe(200)
     const nomi = r.dati.giocatori.map((g: { username: string }) => g.username)
-    expect(nomi).toEqual(['giocatore1', 'giocatore2', 'giocatore3'])
+    expect(nomi).toEqual(['giocatore1', 'giocatore2', 'giocatore3', 'player1'])
   })
 
   it('il master vede tutte le Imprese e collega/sgancia i giocatori ai soci', async () => {

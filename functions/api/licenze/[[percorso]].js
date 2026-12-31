@@ -53,7 +53,7 @@ async function leggiSessione(db, request) {
   );
   if (!riga) return null;
   const ruolo2 = riga.role === "admin" ? "master" : "giocatore";
-  return { utente: { id: riga.id, username: riga.username, ruolo: ruolo2, attivo: true } };
+  return { utente: { id: riga.id, username: riga.username, ruolo: ruolo2, attivo: true, soloImprese: riga.role === "player" } };
 }
 
 // src/data/regolamento.json

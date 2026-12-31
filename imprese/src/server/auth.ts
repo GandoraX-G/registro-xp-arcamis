@@ -47,6 +47,7 @@ export async function leggiSessione(db: D1Database, request: Request): Promise<S
   )
   if (!riga) return null
   // Gli amministratori del Registro sono i master delle Imprese; gli altri account sono giocatori.
+  // Il ruolo «player» del Registro può usare solo Imprese & Licenze.
   const ruolo: RuoloUtente = riga.role === 'admin' ? 'master' : 'giocatore'
-  return { utente: { id: riga.id, username: riga.username, ruolo, attivo: true } }
+  return { utente: { id: riga.id, username: riga.username, ruolo, attivo: true, soloImprese: riga.role === 'player' } }
 }

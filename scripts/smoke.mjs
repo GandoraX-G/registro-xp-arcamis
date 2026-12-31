@@ -102,6 +102,23 @@ ok('vecchia password non più valida', oldLogin.status === 401, 'status ' + oldL
 const newLogin = await call('login', { method: 'POST', body: { username: 'tester', password: 'nuova-password-456' } });
 ok('nuova password valida', newLogin.status === 200, 'status ' + newLogin.status);
 
+// Ruolo player: può usare solo Imprese & Licenze.
+const creatoPlayer = await call('users', { method: 'POST', cookie, body: { username: 'player-smoke', password: 'player-password-123', role: 'player' } });
+ok('creazione account player', creatoPlayer.status === 201, JSON.stringify(creatoPlayer.data));
+const loginPlayer = await call('login', { method: 'POST', body: { username: 'player-smoke', password: 'player-password-123' } });
+const cookiePlayer = (loginPlayer.cookie.match(/__Host-arcamis_session=[^;]+/) || [])[0];
+ok('login player con ruolo player', loginPlayer.status === 200 && loginPlayer.data.role === 'player' && !!cookiePlayer, JSON.stringify(loginPlayer.data));
+const playerMe = await call('me', { cookie: cookiePlayer });
+ok('player legge il proprio profilo', playerMe.status === 200 && playerMe.data.role === 'player', JSON.stringify(playerMe.data));
+const playerPlayers = await call('players', { cookie: cookiePlayer });
+ok('player non accede ai dati del Registro (403)', playerPlayers.status === 403, 'status ' + playerPlayers.status);
+const playerUsers = await call('users', { cookie: cookiePlayer });
+ok('player non vede gli account del Registro (403)', playerUsers.status === 403, 'status ' + playerUsers.status);
+const playerImpreseSess = await call('licenze/sessione', { cookie: cookiePlayer });
+ok('player riconosciuto da Imprese come giocatore', playerImpreseSess.status === 200 && playerImpreseSess.data.utente && playerImpreseSess.data.utente.ruolo === 'giocatore' && playerImpreseSess.data.utente.soloImprese === true, JSON.stringify(playerImpreseSess.data));
+const playerImprese = await call('licenze/imprese', { cookie: cookiePlayer });
+ok('player accede alle Imprese', playerImprese.status === 200 && Array.isArray(playerImprese.data.imprese), JSON.stringify(playerImprese.data));
+
 const root = await fetch(BASE + '/');
 ok('pagina statica servita', root.status === 200 && (await root.text()).includes('Arcamis'));
 const csp = root.headers.get('content-security-policy') || '';
