@@ -122,7 +122,7 @@ const chiusureInverse = computed(() => [...props.impresa.chiusure].reverse())
     <h3>Lavoro al Banco</h3>
     <p class="piccolo muto">
       Solo nei mesi senza contratti attivi. Un socio con patente valida usa il Downtime:
-      {{ regolamento.banco.provePerMese }} prova di Carisma (Persuasione) al mese per Impresa.
+      {{ regolamento.banco.provePerMese }} prova di 1d20 + Bonus Competenza al mese per Impresa.
       Materiali massimi al Livello {{ impresa.livello }}: {{ formattaMo(massimoMateriali) }}.
       Ricarico: {{ testoRicarico }}.
     </p>
@@ -139,7 +139,7 @@ const chiusureInverse = computed(() => [...props.impresa.chiusure].reverse())
             <input id="bn-materiali" v-model.number="materialiBanco" type="number" min="0" :max="massimoMateriali" step="1" />
           </div>
           <div class="campo">
-            <label for="bn-tiro">Totale del tiro di Carisma (Persuasione)</label>
+            <label for="bn-tiro">Totale del tiro (1d20 + Bonus Competenza)</label>
             <input id="bn-tiro" v-model.number="tiroBanco" type="number" min="0" step="1" />
           </div>
         </div>
