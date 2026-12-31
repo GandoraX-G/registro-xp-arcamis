@@ -1,0 +1,77 @@
+<script setup lang="ts">
+import { computed, onMounted, ref } from 'vue'
+import { api } from '../store/api'
+import { aggiornaImpresa, messaggioErrore, trovaImpresa } from '../store/stato'
+import SchedaPanel from '../components/SchedaPanel.vue'
+import SociPanel from '../components/SociPanel.vue'
+import ContrattiPanel from '../components/ContrattiPanel.vue'
+import ChiusuraPanel from '../components/ChiusuraPanel.vue'
+import UpgradePanel from '../components/UpgradePanel.vue'
+import { datiLivello } from '../lib/requisiti'
+
+const props = defineProps<{ impresaId: string }>()
+const emit = defineEmits<{ indietro: [] }>()
+
+const impresa = computed(() => trovaImpresa(props.impresaId))
+const erroreCaricamento = ref('')
+
+onMounted(async () => {
+  if (trovaImpresa(props.impresaId)) return
+  try {
+    const r = await api.impresa(props.impresaId)
+    aggiornaImpresa(r.impresa)
+  } catch (e) {
+    erroreCaricamento.value = messaggioErrore(e)
+  }
+})
+
+const tabs = [
+  { id: 'scheda', testo: 'Scheda' },
+  { id: 'soci', testo: 'Soci e Licenze' },
+  { id: 'contratti', testo: 'Contratti ed Entrate' },
+  { id: 'chiusura', testo: 'Chiusura mese' },
+  { id: 'upgrade', testo: 'Upgrade' },
+] as const
+
+const tab = ref<(typeof tabs)[number]['id']>('scheda')
+</script>
+
+<template>
+  <div class="riga spazio-sotto">
+    <button class="btn piccolo" @click="emit('indietro')">← Tutte le Imprese</button>
+  </div>
+
+  <section v-if="!impresa" class="card">
+    <h3>Impresa non trovata</h3>
+    <p class="muto">{{ erroreCaricamento || "Può essere stata eliminata, oppure il tuo account non è collegato a nessun suo socio." }}</p>
+  </section>
+
+  <template v-else>
+    <section class="card oro">
+      <div class="riga spuntata">
+        <div>
+          <h2>{{ impresa.nome }}</h2>
+          <div class="piccolo muto">{{ impresa.settore }}</div>
+        </div>
+        <div class="riga">
+          <span class="badge oro">Liv. {{ impresa.livello }} · {{ datiLivello(impresa.livello).nome }}</span>
+          <span class="badge">Mese {{ impresa.meseCorrente }}</span>
+          <span v-if="impresa.stato === 'sciolta'" class="badge ko">Sciolta</span>
+        </div>
+      </div>
+    </section>
+
+    <div v-if="impresa.stato === 'sciolta'" class="avviso-box errore">
+      Impresa sciolta: i dati sono in sola lettura.
+    </div>
+    <nav v-if="impresa.stato === 'attiva'" class="tabs sottotabs">
+      <button v-for="t in tabs" :key="t.id" :class="{ active: tab === t.id }" @click="tab = t.id">{{ t.testo }}</button>
+    </nav>
+
+    <SchedaPanel v-if="impresa.stato !== 'attiva' || tab === 'scheda'" :impresa="impresa" />
+    <SociPanel v-else-if="tab === 'soci'" :impresa="impresa" />
+    <ContrattiPanel v-else-if="tab === 'contratti'" :impresa="impresa" />
+    <ChiusuraPanel v-else-if="tab === 'chiusura'" :impresa="impresa" />
+    <UpgradePanel v-else :impresa="impresa" />
+  </template>
+</template>

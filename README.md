@@ -34,6 +34,23 @@ La registrazione è disattivata. Solo un amministratore può creare credenziali,
 - Il ritratto di un PG viene salvato anche come copia ridotta (96 px), così la lista non scarica ogni volta l’immagine originale.
 - Interfaccia adattabile a telefono e computer, installabile come PWA.
 
+## Imprese & Licenze (/imprese/)
+
+La sezione **Imprese & Licenze di Arcamis** (gestione delle Imprese dei giocatori, chiusura mese, sanzioni, alleanze e Joint Venture) vive nello stesso sito, alla pagina https://arcamis-register.pages.dev/imprese/ , ed è raggiungibile dal collegamento «Imprese» nella navigazione del Registro.
+
+- **Un solo accesso:** si entra dal Registro. Imprese & Licenze legge la sessione già aperta (stesso cookie `__Host-arcamis_session`, stesse tabelle `users` e `sessions`); dalla sua schermata «Accesso richiesto» si torna alla pagina principale per fare login.
+- **Ruoli:** gli account con ruolo `admin` del Registro sono i **master** delle Imprese (vedono tutte le Imprese, usano la Vista Master); gli account `editor` e `viewer` sono **giocatori** (vedono solo le Imprese a cui sono collegati come soci). Account disattivati nel Registro non possono usare la sezione.
+- **Account:** non si gestiscono da Imprese & Licenze ma dalla sezione Admin del Registro (utenti, ruoli, password, TOTP, attivazione). Nella Vista Master si collegano soltanto i giocatori ai soci delle Imprese.
+- **Dati:** tabelle D1 `imprese`, `impresa_giocatori`, `chiusure`, `storico_azioni`, `alleanze` (migrazione `0017_imprese_licenze.sql`); le Imprese e le alleanze sono separate dagli altri dati del Registro (PG, XP, diari).
+- **API:** Pages Function dedicata `functions/api/licenze/[[percorso]].js`, che risponde sotto `/api/licenze/...` e ha la precedenza sulla Function generica `/api/...` del Registro; gli altri indirizzi `/api/...` restano al Registro.
+- **Sorgente:** cartella `imprese/` (Vue 3 + Vite + TypeScript per l'interfaccia, TypeScript per il server in `imprese/src/server`). La cartella `public/imprese/` e il file `functions/api/licenze/[[percorso]].js` sono il risultato della compilazione e vanno aggiornati con:
+
+```bash
+npm run build:imprese   # installa imprese/, controlla i tipi, compila in public/imprese e impacchetta la Function
+```
+
+Per modificare l'interfaccia si modifica `imprese/src/...` e poi si ricompila con `npm run build:imprese`, committendo anche `public/imprese/` e la Function aggiornata.
+
 ## Database e distribuzione
 
 Il branch `main` è collegato a Cloudflare Pages e pubblica automaticamente le modifiche. I dati di campagna e i segreti restano fuori da GitHub.
@@ -70,6 +87,7 @@ npx wrangler d1 migrations apply arcamis-register --remote  # database online
 - `0014_session_uid.sql`: identificatore stabile delle sessioni, così rinominare un diario non stacca più le voci XP.
 - `0015_portrait_thumb.sql`: copia ridotta del ritratto del PG.
 - `0016_user_totp.sql`: secondo codice (TOTP) per gli account che lo attivano.
+- `0017_imprese_licenze.sql`: tabelle della sezione Imprese & Licenze (usa `users` per gli account).
 
 Se `migrations apply` risponde `duplicate column name: level`, il database è stato creato senza la tabella di bookkeeping `d1_migrations` (per esempio con SQL eseguito a mano). In quel caso applica solo la migrazione mancante dal file, che è idempotente:
 
@@ -112,6 +130,7 @@ PASSWORD_PEPPER=valore-di-test-separato
 
 ```bash
 npm run check   # controllo sintattico di JS, functions e script
+npm --prefix imprese test   # regole di gioco (vitest) e API Imprese (Miniflare D1 con le migrazioni del Registro)
 ```
 
 Test API end-to-end: avvia `npm run dev` con i segreti di test su una porta nota e lancia `npm test` con `BASE_URL`. Il test copre setup, login, cookie, ruoli, creazione PG, registrazione XP, backup e cambio password. `scripts/legacy-check.mjs` verifica la migrazione di un hash nel vecchio formato. La pipeline in `.github/workflows/verify.yml` esegue tutto su push e pull request.

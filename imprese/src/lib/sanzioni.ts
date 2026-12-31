@@ -1,0 +1,155 @@
+import { arrotonda, clona, nuovoId, regolamento } from './util'
+import { livelloMassimo } from './requisiti'
+import type { Gravita, Impresa, Sanzione } from './tipi'
+
+export function sospensioneGraveAttiva(impresa: Impresa, mese: number): boolean {
+  const durata = regolamento.sanzioni.grave.sospensioneMesi
+  return impresa.sanzioni.some(
+    (s) =>
+      s.gravita === 'grave' &&
+      s.meseInizioSospensione !== null &&
+      mese >= s.meseInizioSospensione &&
+      (mese < s.meseInizioSospensione + durata || !s.regolarizzata),
+  )
+}
+
+/** Da Grave in su i soci sono segnalati alla Camera. */
+export function segnalatoAllaCamera(impresa: Impresa): boolean {
+  return impresa.sanzioni.some((s) => s.gravita === 'grave' || s.gravita === 'gravissima')
+}
+
+export function multaSanzione(sanzione: Sanzione): number {
+  if (sanzione.multaPagata) return 0
+  if (sanzione.gravita === 'lieve') return regolamento.sanzioni.lieve.multa
+  if (sanzione.gravita === 'grave') return regolamento.sanzioni.grave.multa
+  return 0
+}
+
+export function multeDaPagare(impresa: Impresa): Sanzione[] {
+  return impresa.sanzioni.filter((s) => multaSanzione(s) > 0)
+}
+
+export function sanzioniAperte(impresa: Impresa): Sanzione[] {
+  return impresa.sanzioni.filter((s) => !s.regolarizzata && s.gravita !== 'gravissima')
+}
+
+export function etichettaGravita(gravita: Gravita): string {
+  if (gravita === 'lieve') return 'Lieve'
+  if (gravita === 'grave') return 'Grave'
+  return 'Gravissima'
+}
+
+export function descrizioneGravita(gravita: Gravita): string {
+  return regolamento.sanzioni[gravita].descrizione
+}
+
+export function esempiGravita(gravita: Gravita): string[] {
+  return [...regolamento.sanzioni[gravita].esempi]
+}
+
+/** Il master assegna una sanzione. Gravissima: scioglimento, confisca della cassa, Sigillo Spezzato. */
+export function assegnaSanzione(
+  impresa: Impresa,
+  gravita: Gravita,
+  descrizione: string,
+): { impresa: Impresa; avvisi: string[] } {
+  if (impresa.stato !== 'attiva') throw new Error("L'Impresa è già sciolta")
+  const mese = impresa.meseCorrente
+  const copia = clona(impresa)
+  const avvisi: string[] = []
+  const descrizionePulita = descrizione.trim() || esempiGravita(gravita)[0]
+
+  if (gravita === 'gravissima') {
+    const confiscata = Math.max(0, copia.cassa)
+    copia.cassa = 0
+    copia.stato = 'sciolta'
+    copia.meseRimedio = null
+    if (copia.livello >= livelloMassimo()) copia.approvazioneCamera = false
+    copia.sanzioni.push({
+      id: nuovoId('sn'),
+      gravita,
+      descrizione: descrizionePulita,
+      mese,
+      regolarizzata: false,
+      scadenzaMese: null,
+      meseInizioSospensione: null,
+      multaPagata: true,
+    })
+    copia.storico.push({
+      id: nuovoId('ev'),
+      mese,
+      tipo: 'sanzione',
+      testo: `Sanzione GRAVISSIMA (${descrizionePulita}): Impresa sciolta, cassa confiscata (${arrotonda(confiscata)} ${regolamento.valuta}), Sigillo Spezzato ai soci${copia.livello >= livelloMassimo() ? ', revoca approvazione della Camera' : ''}`,
+      importo: -confiscata,
+    })
+    avvisi.push("Impresa sciolta: cassa confiscata e Sigillo Spezzato ai soci")
+    return { impresa: copia, avvisi }
+  }
+
+  if (gravita === 'lieve') {
+    copia.sanzioni.push({
+      id: nuovoId('sn'),
+      gravita,
+      descrizione: descrizionePulita,
+      mese,
+      regolarizzata: false,
+      scadenzaMese: mese + regolamento.sanzioni.lieve.mesiRegolarizzazione,
+      meseInizioSospensione: null,
+      multaPagata: false,
+    })
+    copia.storico.push({
+      id: nuovoId('ev'),
+      mese,
+      tipo: 'sanzione',
+      testo: `Sanzione LIEVE (${descrizionePulita}): multa ${regolamento.sanzioni.lieve.multa} ${regolamento.valuta}. Regolarizzare entro la chiusura del mese ${mese + regolamento.sanzioni.lieve.mesiRegolarizzazione}, altrimenti diventa Grave`,
+    })
+    avvisi.push(`Sanzione Lieve registrata: regolarizzare entro la chiusura del mese ${mese + regolamento.sanzioni.lieve.mesiRegolarizzazione}`)
+    return { impresa: copia, avvisi }
+  }
+
+  copia.sanzioni.push({
+    id: nuovoId('sn'),
+    gravita: 'grave',
+    descrizione: descrizionePulita,
+    mese,
+    regolarizzata: false,
+    scadenzaMese: null,
+    meseInizioSospensione: mese,
+    multaPagata: false,
+  })
+  copia.storico.push({
+    id: nuovoId('ev'),
+    mese,
+    tipo: 'sanzione',
+    testo: `Sanzione GRAVE (${descrizionePulita}): multa ${regolamento.sanzioni.grave.multa} ${regolamento.valuta}. Contratti e affitti fermi per ${regolamento.sanzioni.grave.sospensioneMesi} mesi e fino alla regolarizzazione. Il Lavoro al Banco resta consentito. Soci segnalati alla Camera`,
+  })
+  avvisi.push(
+    `Sanzione Grave registrata: contratti e affitti fermi da subito per ${regolamento.sanzioni.grave.sospensioneMesi} mesi e fino alla regolarizzazione. Soci segnalati alla Camera`,
+  )
+  return { impresa: copia, avvisi }
+}
+
+export function regolarizzaSanzione(impresa: Impresa, sanzioneId: string): { impresa: Impresa; avvisi: string[] } {
+  const copia = clona(impresa)
+  const sanzione = copia.sanzioni.find((s) => s.id === sanzioneId)
+  if (!sanzione) throw new Error('Sanzione non trovata')
+  if (sanzione.gravita === 'gravissima') throw new Error('Una sanzione Gravissima non si regolarizza')
+  sanzione.regolarizzata = true
+  copia.storico.push({
+    id: nuovoId('ev'),
+    mese: copia.meseCorrente,
+    tipo: 'sanzione',
+    testo: `Sanzione ${etichettaGravita(sanzione.gravita)} regolarizzata (${sanzione.descrizione})`,
+  })
+  const avvisi = ['Sanzione regolarizzata']
+  if (sanzione.gravita === 'grave') avvisi.push('La sospensione di contratti e affitti è revocata dal mese corrente')
+  return { impresa: copia, avvisi }
+}
+
+/** Segna la multa come pagata (di norma succede quando la voce compare nelle Spese della chiusura mese). */
+export function segnaMultaPagata(impresa: Impresa, sanzioneId: string): Impresa {
+  const copia = clona(impresa)
+  const sanzione = copia.sanzioni.find((s) => s.id === sanzioneId)
+  if (sanzione) sanzione.multaPagata = true
+  return copia
+}

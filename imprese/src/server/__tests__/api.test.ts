@@ -1,0 +1,478 @@
+import { env } from 'cloudflare:test'
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { gestisci } from '../router'
+import { esegui, una } from '../db'
+import type { D1Database, Env } from '../db'
+import type { Impresa } from '../../lib/tipi'
+
+// Le API delle Imprese usano gli stessi account e sessioni del Registro:
+// qui creiamo utenti e sessioni con lo schema delle migrazioni del Registro (più la 0017).
+const db = () => env.DB as unknown as D1Database
+
+const PREFISSO = '/api/licenze'
+
+interface Risposta {
+  stato: number
+  // I test leggono campi diversi dal JSON: any è comodo qui.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  dati: any
+}
+
+async function chiama(
+  metodo: string,
+  percorso: string,
+  opzioni: { corpo?: unknown; cookie?: string } = {},
+): Promise<Risposta> {
+  const headers = new Headers()
+  if (opzioni.corpo !== undefined) headers.set('Content-Type', 'application/json')
+  if (opzioni.cookie) headers.set('Cookie', opzioni.cookie)
+  const request = new Request('https://arcamis-register.pages.dev' + PREFISSO + percorso, {
+    method: metodo,
+    headers,
+    body: opzioni.corpo === undefined ? undefined : JSON.stringify(opzioni.corpo),
+  })
+  const envApi: Env = { DB: db() }
+  const risposta = await gestisci(request, envApi)
+  const testo = await risposta.text()
+  let dati: unknown = null
+  try {
+    dati = testo ? JSON.parse(testo) : null
+  } catch {
+    dati = testo
+  }
+  return { stato: risposta.status, dati }
+}
+
+function base64Url(bytes: Uint8Array): string {
+  let s = ''
+  for (const b of bytes) s += String.fromCharCode(b)
+  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+}
+
+/** Crea un utente del Registro (ruolo admin/editor/viewer) e restituisce il suo id. */
+async function creaUtente(username: string, role: 'admin' | 'editor' | 'viewer', active = 1): Promise<string> {
+  const id = 'us_' + username
+  await esegui(
+    db(),
+    'INSERT INTO users (id, username, password_hash, password_salt, role, active, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    id,
+    username,
+    'hash-di-prova',
+    'sale-di-prova',
+    role,
+    active,
+    new Date().toISOString(),
+  )
+  return id
+}
+
+/** Apre una sessione per l'utente, come farebbe il login del Registro, e restituisce il cookie. */
+async function apriSessione(utenteId: string): Promise<string> {
+  const token = base64Url(crypto.getRandomValues(new Uint8Array(32)))
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token))
+  const scadenza = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString()
+  await esegui(db(), 'INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)', base64Url(new Uint8Array(digest)), utenteId, scadenza)
+  return `__Host-arcamis_session=${token}`
+}
+
+function sociFondazione() {
+  return [
+    { nome: 'Anna', mestiere: 'Oste', livelloMestiere: 1, ruolo: 'responsabile', patenti: ['P.M.C.'] },
+    { nome: 'Bruno', mestiere: 'Sarto', livelloMestiere: 1, ruolo: 'contabile', patenti: [] },
+  ]
+}
+
+async function fonda(cookie: string, nome = 'La Bottega del Corvo'): Promise<Impresa> {
+  const r = await chiama('POST', '/imprese', {
+    cookie,
+    corpo: { nome, settore: 'Osteria', bonusCompetenza: 1, soci: sociFondazione(), indiceSocioCreatore: 0 },
+  })
+  expect(r.stato, JSON.stringify(r.dati)).toBe(201)
+  return r.dati.impresa as Impresa
+}
+
+let cookieAdmin = ''
+let cookieEditor = ''
+let cookieViewer1 = ''
+let cookieViewer2 = ''
+let cookieSpento = ''
+let idEditor = ''
+let idViewer1 = ''
+let idViewer2 = ''
+
+beforeAll(async () => {
+  const idAdmin = await creaUtente('Admin', 'admin')
+  idEditor = await creaUtente('giocatore1', 'editor')
+  idViewer1 = await creaUtente('giocatore2', 'viewer')
+  idViewer2 = await creaUtente('giocatore3', 'viewer')
+  const idSpento = await creaUtente('spento', 'viewer', 0)
+  cookieAdmin = await apriSessione(idAdmin)
+  cookieEditor = await apriSessione(idEditor)
+  cookieViewer1 = await apriSessione(idViewer1)
+  cookieViewer2 = await apriSessione(idViewer2)
+  cookieSpento = await apriSessione(idSpento)
+})
+
+beforeEach(async () => {
+  for (const tabella of ['impresa_giocatori', 'chiusure', 'imprese', 'alleanze', 'storico_azioni']) {
+    await esegui(db(), `DELETE FROM ${tabella}`)
+  }
+})
+
+describe('Accesso unificato con il Registro', () => {
+  it('senza sessione le API rispondono 401; la sessione è vuota', async () => {
+    const r = await chiama('GET', '/imprese')
+    expect(r.stato).toBe(401)
+    const s = await chiama('GET', '/sessione')
+    expect(s.stato).toBe(200)
+    expect(s.dati.utente).toBeNull()
+    const falsa = await chiama('GET', '/imprese', { cookie: '__Host-arcamis_session=invalido' })
+    expect(falsa.stato).toBe(401)
+  })
+
+  it('la sessione del Registro vale anche qui: admin è master, editor e viewer sono giocatori', async () => {
+    const admin = await chiama('GET', '/sessione', { cookie: cookieAdmin })
+    expect(admin.dati.utente).toMatchObject({ id: 'us_Admin', username: 'Admin', ruolo: 'master', attivo: true })
+    const editor = await chiama('GET', '/sessione', { cookie: cookieEditor })
+    expect(editor.dati.utente).toMatchObject({ username: 'giocatore1', ruolo: 'giocatore' })
+    const viewer = await chiama('GET', '/sessione', { cookie: cookieViewer1 })
+    expect(viewer.dati.utente).toMatchObject({ username: 'giocatore2', ruolo: 'giocatore' })
+  })
+
+  it('una sessione di un utente disattivato nel Registro non vale', async () => {
+    const s = await chiama('GET', '/sessione', { cookie: cookieSpento })
+    expect(s.dati.utente).toBeNull()
+    const r = await chiama('GET', '/imprese', { cookie: cookieSpento })
+    expect(r.stato).toBe(401)
+  })
+
+  it("un percorso fuori da /api/licenze non è gestito da questa Function", async () => {
+    const envApi: Env = { DB: db() }
+    const risposta = await gestisci(new Request('https://arcamis-register.pages.dev/api/players'), envApi)
+    expect(risposta.status).toBe(404)
+  })
+})
+
+describe('Accesso alle Imprese', () => {
+  it('chi fonda diventa collegato al socio scelto e vede solo le sue Imprese', async () => {
+    const impresa = await fonda(cookieEditor)
+    expect(impresa.soci).toHaveLength(2)
+    const elenco1 = await chiama('GET', '/imprese', { cookie: cookieEditor })
+    expect(elenco1.stato).toBe(200)
+    expect(elenco1.dati.imprese).toHaveLength(1)
+    const elenco2 = await chiama('GET', '/imprese', { cookie: cookieViewer1 })
+    expect(elenco2.dati.imprese).toHaveLength(0)
+    const link = await una<{ socio_id: string }>(
+      db(),
+      'SELECT socio_id FROM impresa_giocatori WHERE impresa_id = ? AND utente_id = ?',
+      impresa.id,
+      idEditor,
+    )
+    expect(link?.socio_id).toBe(impresa.soci[0].id)
+  })
+
+  it("un giocatore non collegato all'Impresa riceve 403 su lettura e azioni", async () => {
+    const impresa = await fonda(cookieEditor)
+    const lettura = await chiama('GET', `/imprese/${impresa.id}`, { cookie: cookieViewer1 })
+    expect(lettura.stato).toBe(403)
+    const azione = await chiama('POST', `/imprese/${impresa.id}/azioni`, {
+      cookie: cookieViewer1,
+      corpo: { tipo: 'rilasciaPatente', dati: { socioId: impresa.soci[0].id, sigla: 'P.M.T.' } },
+    })
+    expect(azione.stato).toBe(403)
+    // La cassa non è cambiata.
+    const dopo = await chiama('GET', `/imprese/${impresa.id}`, { cookie: cookieEditor })
+    expect(dopo.dati.impresa.cassa).toBe(impresa.cassa)
+  })
+
+  it('un giocatore (anche editor del Registro) non può usare nessuna API del master (403)', async () => {
+    const impresa = await fonda(cookieEditor)
+    const chiamate: [string, string, unknown?][] = [
+      ['GET', '/master/giocatori'],
+      ['PUT', `/master/imprese/${impresa.id}/giocatori`, { collegamenti: [] }],
+      ['POST', `/master/imprese/${impresa.id}/sanzioni`, { gravita: 'lieve', descrizione: 'prova' }],
+      ['POST', `/master/imprese/${impresa.id}/sanzioni/x/regolarizza`],
+      ['POST', `/master/imprese/${impresa.id}/sanzioni/x/multa`],
+      ['PATCH', `/master/imprese/${impresa.id}/impostazioni`, { approvazioneCamera: true, noteMaster: 'x' }],
+      ['POST', `/master/imprese/${impresa.id}/correzioni`, { campo: 'cassa', delta: 1000, motivo: 'x' }],
+      ['POST', `/master/imprese/${impresa.id}/chiusure/annulla`, { motivo: 'x' }],
+      ['DELETE', `/master/imprese/${impresa.id}`],
+      ['GET', '/master/backup'],
+      ['POST', '/master/backup', { imprese: [] }],
+    ]
+    for (const cookie of [cookieEditor, cookieViewer1]) {
+      for (const [metodo, percorso, corpo] of chiamate) {
+        const r = await chiama(metodo, percorso, { cookie, corpo })
+        expect(r.stato, `${metodo} ${percorso}`).toBe(403)
+      }
+    }
+    // Nulla è cambiato.
+    const dettaglio = await chiama('GET', `/imprese/${impresa.id}`, { cookie: cookieEditor })
+    expect(dettaglio.dati.impresa.cassa).toBe(impresa.cassa)
+    expect(dettaglio.dati.impresa.sanzioni).toHaveLength(0)
+  })
+
+  it('le note private del master non arrivano ai giocatori', async () => {
+    const impresa = await fonda(cookieEditor)
+    await chiama('PATCH', `/master/imprese/${impresa.id}/impostazioni`, {
+      cookie: cookieAdmin,
+      corpo: { noteMaster: 'Segreto del master' },
+    })
+    const giocatore = await chiama('GET', `/imprese/${impresa.id}`, { cookie: cookieEditor })
+    expect(giocatore.dati.noteMaster).toBeNull()
+    expect(giocatore.dati.collegamenti).toBeUndefined()
+    expect(JSON.stringify(giocatore.dati)).not.toContain('Segreto del master')
+    const master = await chiama('GET', `/imprese/${impresa.id}`, { cookie: cookieAdmin })
+    expect(master.dati.noteMaster).toBe('Segreto del master')
+  })
+})
+
+describe('Azioni di gioco tramite API', () => {
+  it("un'azione valida aggiorna l'Impresa e finisce nello storico", async () => {
+    const impresa = await fonda(cookieEditor)
+    const r = await chiama('POST', `/imprese/${impresa.id}/azioni`, {
+      cookie: cookieEditor,
+      corpo: { tipo: 'rilasciaPatente', dati: { socioId: impresa.soci[0].id, sigla: 'P.M.T.' } },
+    })
+    expect(r.stato).toBe(200)
+    expect(r.dati.impresa.cassa).toBe(impresa.cassa - 110)
+    const storico = await una<{ n: number }>(
+      db(),
+      "SELECT COUNT(*) AS n FROM storico_azioni WHERE impresa_id = ? AND azione = 'rilasciaPatente'",
+      impresa.id,
+    )
+    expect(storico?.n).toBe(1)
+  })
+
+  it('azione sconosciuta o dati non validi: 400 con messaggio, senza modifiche', async () => {
+    const impresa = await fonda(cookieEditor)
+    const ignota = await chiama('POST', `/imprese/${impresa.id}/azioni`, {
+      cookie: cookieEditor,
+      corpo: { tipo: 'diventaImmortale', dati: {} },
+    })
+    expect(ignota.stato).toBe(400)
+    const nulla = await chiama('POST', `/imprese/${impresa.id}/azioni`, {
+      cookie: cookieEditor,
+      corpo: { tipo: 'rilasciaPatente', dati: { socioId: impresa.soci[1].id, sigla: 'P.O.E.' } },
+    })
+    expect(nulla.stato).toBe(400)
+    expect(nulla.dati.errore).toContain('P.O.E.')
+    const dopo = await chiama('GET', `/imprese/${impresa.id}`, { cookie: cookieEditor })
+    expect(dopo.dati.impresa.cassa).toBe(impresa.cassa)
+  })
+
+  it("chiusura mese: il master può annullare solo l'ultima e lo stato torna com'era", async () => {
+    const impresa = await fonda(cookieEditor)
+    const chiusura = await chiama('POST', `/imprese/${impresa.id}/azioni`, {
+      cookie: cookieEditor,
+      corpo: {
+        tipo: 'chiudiMese',
+        dati: { entrate: [{ voce: 'Vendita diretta', importo: 100 }], spese: [], note: 'Primo mese' },
+      },
+    })
+    expect(chiusura.stato).toBe(200)
+    expect(chiusura.dati.impresa.meseCorrente).toBe(2)
+    expect(chiusura.dati.risultato.fatturato).toBe(100)
+    const riga = await una<{ mese: number }>(db(), 'SELECT mese FROM chiusure WHERE impresa_id = ?', impresa.id)
+    expect(riga?.mese).toBe(1)
+
+    const annulla = await chiama('POST', `/master/imprese/${impresa.id}/chiusure/annulla`, {
+      cookie: cookieAdmin,
+      corpo: { motivo: 'Errore di digitazione' },
+    })
+    expect(annulla.stato).toBe(200)
+    expect(annulla.dati.impresa.meseCorrente).toBe(1)
+    expect(annulla.dati.impresa.cassa).toBe(impresa.cassa)
+    expect(annulla.dati.impresa.chiusure).toHaveLength(0)
+    expect(annulla.dati.impresa.storico[annulla.dati.impresa.storico.length - 1].testo).toContain('annullata dal master')
+
+    const diNuovo = await chiama('POST', `/master/imprese/${impresa.id}/chiusure/annulla`, {
+      cookie: cookieAdmin,
+      corpo: {},
+    })
+    expect(diNuovo.stato).toBe(400)
+  })
+})
+
+describe('Funzioni del master', () => {
+  it('elenco giocatori: solo account attivi non amministratori del Registro', async () => {
+    const r = await chiama('GET', '/master/giocatori', { cookie: cookieAdmin })
+    expect(r.stato).toBe(200)
+    const nomi = r.dati.giocatori.map((g: { username: string }) => g.username)
+    expect(nomi).toEqual(['giocatore1', 'giocatore2', 'giocatore3'])
+  })
+
+  it('il master vede tutte le Imprese e collega/sgancia i giocatori ai soci', async () => {
+    const impresa = await fonda(cookieEditor)
+    const elenco = await chiama('GET', '/imprese', { cookie: cookieAdmin })
+    expect(elenco.dati.imprese).toHaveLength(1)
+
+    // Collega giocatore2 al secondo socio.
+    const link = await chiama('PUT', `/master/imprese/${impresa.id}/giocatori`, {
+      cookie: cookieAdmin,
+      corpo: {
+        collegamenti: [
+          { utenteId: idEditor, socioId: impresa.soci[0].id },
+          { utenteId: idViewer1, socioId: impresa.soci[1].id },
+        ],
+      },
+    })
+    expect(link.stato).toBe(200)
+    expect(link.dati.collegamenti).toHaveLength(2)
+    const lettura = await chiama('GET', `/imprese/${impresa.id}`, { cookie: cookieViewer1 })
+    expect(lettura.stato).toBe(200)
+
+    // Due giocatori sullo stesso socio: 400.
+    const doppio = await chiama('PUT', `/master/imprese/${impresa.id}/giocatori`, {
+      cookie: cookieAdmin,
+      corpo: {
+        collegamenti: [
+          { utenteId: idEditor, socioId: impresa.soci[0].id },
+          { utenteId: idViewer1, socioId: impresa.soci[0].id },
+        ],
+      },
+    })
+    expect(doppio.stato).toBe(400)
+
+    // Un amministratore non si collega a un socio: 400.
+    const adminCollegato = await chiama('PUT', `/master/imprese/${impresa.id}/giocatori`, {
+      cookie: cookieAdmin,
+      corpo: { collegamenti: [{ utenteId: 'us_Admin', socioId: impresa.soci[1].id }] },
+    })
+    expect(adminCollegato.stato).toBe(400)
+
+    // Toglie giocatore2: non vede più l'Impresa.
+    const senza = await chiama('PUT', `/master/imprese/${impresa.id}/giocatori`, {
+      cookie: cookieAdmin,
+      corpo: { collegamenti: [{ utenteId: idEditor, socioId: impresa.soci[0].id }] },
+    })
+    expect(senza.stato).toBe(200)
+    const vietato = await chiama('GET', `/imprese/${impresa.id}`, { cookie: cookieViewer1 })
+    expect(vietato.stato).toBe(403)
+  })
+
+  it('sanzioni, impostazioni e correzioni passano dal master e restano nello storico', async () => {
+    const impresa = await fonda(cookieEditor)
+    const sanzione = await chiama('POST', `/master/imprese/${impresa.id}/sanzioni`, {
+      cookie: cookieAdmin,
+      corpo: { gravita: 'lieve', descrizione: 'Registro non aggiornato' },
+    })
+    expect(sanzione.stato).toBe(200)
+    const sanzioneId = sanzione.dati.impresa.sanzioni[0].id as string
+    expect(sanzione.dati.impresa.sanzioni[0].multaPagata).toBe(false)
+
+    const multa = await chiama('POST', `/master/imprese/${impresa.id}/sanzioni/${sanzioneId}/multa`, { cookie: cookieAdmin })
+    expect(multa.dati.impresa.sanzioni[0].multaPagata).toBe(true)
+
+    const regolarizza = await chiama('POST', `/master/imprese/${impresa.id}/sanzioni/${sanzioneId}/regolarizza`, {
+      cookie: cookieAdmin,
+    })
+    expect(regolarizza.dati.impresa.sanzioni[0].regolarizzata).toBe(true)
+
+    const impostazioni = await chiama('PATCH', `/master/imprese/${impresa.id}/impostazioni`, {
+      cookie: cookieAdmin,
+      corpo: { approvazioneCamera: true, produzioneFerma: true, noteMaster: 'Controllare il magazzino' },
+    })
+    expect(impostazioni.dati.impresa.approvazioneCamera).toBe(true)
+    expect(impostazioni.dati.impresa.produzioneFerma).toBe(true)
+
+    const correzione = await chiama('POST', `/master/imprese/${impresa.id}/correzioni`, {
+      cookie: cookieAdmin,
+      corpo: { campo: 'cassa', delta: 100, motivo: 'Rimborso dimenticato' },
+    })
+    expect(correzione.stato).toBe(200)
+    expect(correzione.dati.impresa.cassa).toBe(impresa.cassa + 100)
+    const storico = correzione.dati.impresa.storico
+    expect(storico[storico.length - 1].testo).toContain('Rimborso dimenticato')
+
+    const senzaMotivo = await chiama('POST', `/master/imprese/${impresa.id}/correzioni`, {
+      cookie: cookieAdmin,
+      corpo: { campo: 'cassa', delta: 10, motivo: '  ' },
+    })
+    expect(senzaMotivo.stato).toBe(400)
+
+    const note = await chiama('GET', `/imprese/${impresa.id}`, { cookie: cookieAdmin })
+    expect(note.dati.noteMaster).toBe('Controllare il magazzino')
+  })
+
+  it('elimina Impresa e backup: esporta, cancella tutto e reimporta con i collegamenti', async () => {
+    const impresa = await fonda(cookieEditor)
+    await chiama('POST', `/imprese/${impresa.id}/azioni`, {
+      cookie: cookieEditor,
+      corpo: { tipo: 'rilasciaPatente', dati: { socioId: impresa.soci[0].id, sigla: 'P.M.T.' } },
+    })
+    const backup = await chiama('GET', '/master/backup', { cookie: cookieAdmin })
+    expect(backup.stato).toBe(200)
+    expect(backup.dati.imprese).toHaveLength(1)
+    expect(backup.dati.imprese[0].collegamenti).toEqual([{ username: 'giocatore1', socioId: impresa.soci[0].id }])
+    expect(JSON.stringify(backup.dati)).not.toContain('password_hash')
+
+    const eliminata = await chiama('DELETE', `/master/imprese/${impresa.id}`, { cookie: cookieAdmin })
+    expect(eliminata.stato).toBe(200)
+    const vuoto = await chiama('GET', '/imprese', { cookie: cookieEditor })
+    expect(vuoto.dati.imprese).toHaveLength(0)
+    const vietato = await chiama('GET', `/imprese/${impresa.id}`, { cookie: cookieEditor })
+    expect(vietato.stato).toBe(404)
+
+    const ripristino = await chiama('POST', '/master/backup', { cookie: cookieAdmin, corpo: backup.dati })
+    expect(ripristino.stato).toBe(200)
+    expect(ripristino.dati.imprese).toBe(1)
+    const tornata = await chiama('GET', `/imprese/${impresa.id}`, { cookie: cookieEditor })
+    expect(tornata.stato).toBe(200)
+    expect(tornata.dati.impresa.cassa).toBe(impresa.cassa - 110)
+    // giocatore3 non era collegata: resta senza accesso.
+    const estranea = await chiama('GET', `/imprese/${impresa.id}`, { cookie: cookieViewer2 })
+    expect(estranea.stato).toBe(403)
+  })
+})
+
+describe('Alleanze e Joint Venture', () => {
+  it('creazione, regole dei partecipanti, modifica e 403 sulle alleanze altrui', async () => {
+    const creata = await chiama('POST', '/alleanze', {
+      cookie: cookieEditor,
+      corpo: {
+        tipo: 'commerciale',
+        nome: 'Patto del Corvo',
+        partecipanti: [{ nome: 'Impresa A' }, { nome: 'Impresa B' }],
+        meseInizio: 2,
+        durataMesi: 6,
+      },
+    })
+    expect(creata.stato).toBe(201)
+    const id = creata.dati.alleanza.id as string
+
+    const jv = await chiama('POST', '/alleanze', {
+      cookie: cookieEditor,
+      corpo: {
+        tipo: 'joint-venture',
+        nome: 'Miniera comune',
+        partecipanti: [{ nome: 'Impresa A', versamento: 100 }, { nome: 'Impresa B', versamento: 50 }],
+        amministratore: 'Anna',
+        meseInizio: 2,
+      },
+    })
+    expect(jv.stato).toBe(201)
+
+    const troppoCorta = await chiama('POST', '/alleanze', {
+      cookie: cookieEditor,
+      corpo: { tipo: 'commerciale', nome: 'X', partecipanti: [{ nome: 'A' }, { nome: 'B' }], meseInizio: 1, durataMesi: 1 },
+    })
+    expect(troppoCorta.stato).toBe(400)
+
+    const elenco = await chiama('GET', '/alleanze', { cookie: cookieViewer1 })
+    expect(elenco.dati.alleanze).toHaveLength(1)
+    expect(elenco.dati.jointVenture).toHaveLength(1)
+
+    // Un altro giocatore non può modificarla né cancellarla; il master sì.
+    const vietata = await chiama('PATCH', `/alleanze/${id}`, { cookie: cookieViewer1, corpo: { attiva: false } })
+    expect(vietata.stato).toBe(403)
+    const vietataDelete = await chiama('DELETE', `/alleanze/${id}`, { cookie: cookieViewer1 })
+    expect(vietataDelete.stato).toBe(403)
+    const modificata = await chiama('PATCH', `/alleanze/${id}`, { cookie: cookieEditor, corpo: { attiva: false, durataMesi: 8 } })
+    expect(modificata.stato).toBe(200)
+    expect(modificata.dati.alleanza.attiva).toBe(false)
+    expect(modificata.dati.alleanza.durataMesi).toBe(8)
+    const cancellata = await chiama('DELETE', `/alleanze/${id}`, { cookie: cookieAdmin })
+    expect(cancellata.stato).toBe(200)
+  })
+})
