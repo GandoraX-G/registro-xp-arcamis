@@ -6,7 +6,7 @@ import { votiNecessari, votoValido, rimuoviSocio, aggiungiSocio, parteCassaUscit
 import { contrattoTest } from './aiuti'
 import { attivaContratto, contrattiMassimi, righeContratti, subentraContratto, totaliRendite } from '../contratti'
 import { verificaUpgrade, requisitiLivello, eseguiUpgrade, requisitiSoddisfatti } from '../requisiti'
-import { patenteValidaDelSocio, rinnovaPatente, rilasciaPatente, scadenzePatenti, costoPatente } from '../licenze'
+import { patenteValidaDelSocio, rinnovaPatente, rilasciaPatente, scadenzePatenti, costoPatente, impostaPatentiMaster } from '../licenze'
 import { assegnaSanzione, sospensioneGraveAttiva, segnalatoAllaCamera, regolarizzaSanzione } from '../sanzioni'
 import { creaAlleanza, creaJointVenture, ripartoJointVenture, erroriAlleanza, costoAlleanza } from '../alleanze'
 import { riepilogoDiscord } from '../discord'
@@ -345,6 +345,23 @@ describe('Requisiti, licenze e upgrade', () => {
   it('dal Livello 3 le licenze dei soci costano il 10% in meno', () => {
     expect(costoPatente(impresaFondata({ livello: 1 }), 'P.M.T.')).toBe(110)
     expect(costoPatente(impresaFondata({ livello: 3 }), 'P.M.T.')).toBe(99)
+  })
+
+  it('il master imposta le patenti di un socio: conserva le date esistenti, aggiunge e toglie senza costi', () => {
+    const imp = impresaFondata({ cassa: 100, meseCorrente: 5 })
+    const aria = imp.soci[0]
+    const esito = impostaPatentiMaster(imp, aria.id, ['P.M.C.', 'P.M.T.'])
+    expect(esito.impresa.cassa).toBe(100)
+    expect(esito.impresa.soci[0].patenti.map((p) => p.sigla).sort()).toEqual(['P.M.C.', 'P.M.T.'])
+    const pmc = esito.impresa.soci[0].patenti.find((p) => p.sigla === 'P.M.C.')
+    expect(pmc?.scadenzaMese).toBe(37)
+    const pmt = esito.impresa.soci[0].patenti.find((p) => p.sigla === 'P.M.T.')
+    expect(pmt?.rilasciataMese).toBe(5)
+    expect(pmt?.scadenzaMese).toBe(41)
+    expect(esito.impresa.storico[esito.impresa.storico.length - 1].testo).toContain('Patenti di Aria')
+    const solo = impostaPatentiMaster(esito.impresa, aria.id, ['P.M.T.']).impresa
+    expect(solo.soci[0].patenti.map((p) => p.sigla)).toEqual(['P.M.T.'])
+    expect(() => impostaPatentiMaster(imp, aria.id, ['X.X.'])).toThrow(/sconosciuta/)
   })
 
   it("una patente non si sostituisce con un'altra: la P.M.C. del Responsabile non vale come P.A.S.V.", () => {

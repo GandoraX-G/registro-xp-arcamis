@@ -212,6 +212,7 @@ describe('Accesso alle Imprese', () => {
       ['POST', `/master/imprese/${impresa.id}/sanzioni/x/multa`],
       ['PATCH', `/master/imprese/${impresa.id}/impostazioni`, { approvazioneCamera: true, noteMaster: 'x' }],
       ['POST', `/master/imprese/${impresa.id}/correzioni`, { campo: 'cassa', delta: 1000, motivo: 'x' }],
+      ['PUT', `/master/imprese/${impresa.id}/patenti`, { socioId: impresa.soci[0].id, patenti: ['P.M.T.'] }],
       ['POST', `/master/imprese/${impresa.id}/chiusure/annulla`, { motivo: 'x' }],
       ['DELETE', `/master/imprese/${impresa.id}`],
       ['GET', '/master/backup'],
@@ -410,6 +411,36 @@ describe('Funzioni del master', () => {
 
     const note = await chiama('GET', `/imprese/${impresa.id}`, { cookie: cookieAdmin })
     expect(note.dati.noteMaster).toBe('Controllare il magazzino')
+  })
+
+  it('il master modifica le patenti di un socio senza costi e senza toccare le date esistenti', async () => {
+    const impresa = await fonda(cookieEditor)
+    const socioId = impresa.soci[1].id as string
+    const r = await chiama('PUT', `/master/imprese/${impresa.id}/patenti`, {
+      cookie: cookieAdmin,
+      corpo: { socioId, patenti: ['P.M.C.', 'P.M.T.'] },
+    })
+    expect(r.stato).toBe(200)
+    const socio = r.dati.impresa.soci.find((s: { id: string }) => s.id === socioId)
+    expect(socio.patenti.map((p: { sigla: string }) => p.sigla).sort()).toEqual(['P.M.C.', 'P.M.T.'])
+    expect(socio.patenti.every((p: { scadenzaMese: number }) => p.scadenzaMese > impresa.meseCorrente)).toBe(true)
+    expect(r.dati.impresa.cassa).toBe(impresa.cassa)
+    expect(r.dati.impresa.storico[r.dati.impresa.storico.length - 1].testo).toContain('Patenti di')
+
+    // Toglie una patente: resta solo quella scelta.
+    const toglie = await chiama('PUT', `/master/imprese/${impresa.id}/patenti`, {
+      cookie: cookieAdmin,
+      corpo: { socioId, patenti: ['P.M.T.'] },
+    })
+    const dopo = toglie.dati.impresa.soci.find((s: { id: string }) => s.id === socioId)
+    expect(dopo.patenti.map((p: { sigla: string }) => p.sigla)).toEqual(['P.M.T.'])
+
+    // Patente sconosciuta: 400.
+    const cattiva = await chiama('PUT', `/master/imprese/${impresa.id}/patenti`, {
+      cookie: cookieAdmin,
+      corpo: { socioId, patenti: ['X.X.'] },
+    })
+    expect(cattiva.stato).toBe(400)
   })
 
   it('elimina Impresa e backup: esporta, cancella tutto e reimporta con i collegamenti', async () => {

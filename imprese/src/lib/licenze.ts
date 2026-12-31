@@ -106,6 +106,42 @@ export function rilasciaPatente(impresa: Impresa, socioId: string, sigla: Sigla)
   return { impresa: copia, costo, avvisi }
 }
 
+/**
+ * Il master imposta le patenti di un socio: quelle già possedute restano con le loro date,
+ * quelle nuove partono dal mese corrente, quelle tolte vengono rimosse. Nessun costo per la cassa.
+ */
+export function impostaPatentiMaster(
+  impresa: Impresa,
+  socioId: string,
+  sigleGrezze: string[],
+): { impresa: Impresa; avvisi: string[] } {
+  const copia = clona(impresa)
+  const socio = copia.soci.find((s) => s.id === socioId)
+  if (!socio) throw new Error('Socio non trovato')
+  const ammesse = siglePatenti()
+  const richieste = [...new Set(sigleGrezze)].filter((s) => s.trim().length > 0)
+  for (const sigla of richieste) {
+    if (!ammesse.includes(sigla as Sigla)) throw new Error(`Patente sconosciuta: ${sigla}`)
+  }
+  const prima = socio.patenti.map((p) => p.sigla).sort()
+  const esistenti = new Map(socio.patenti.map((p) => [p.sigla, p]))
+  socio.patenti = (richieste as Sigla[]).map((sigla) => esistenti.get(sigla) ?? creaPatente(sigla, copia.meseCorrente))
+  const dopo = socio.patenti.map((p) => p.sigla).sort()
+  const avvisi: string[] = []
+  if (prima.join(',') !== dopo.join(',')) {
+    copia.storico.push({
+      id: nuovoId('ev'),
+      mese: copia.meseCorrente,
+      tipo: 'patente',
+      testo: `Patenti di ${socio.nome} modificate dal master: ${dopo.length ? dopo.join(', ') : 'nessuna'} (prima: ${prima.length ? prima.join(', ') : 'nessuna'})`,
+    })
+    avvisi.push(`Patenti di ${socio.nome} aggiornate dal master. Nessun costo addebitato alla cassa.`)
+  } else {
+    avvisi.push(`Le patenti di ${socio.nome} non sono cambiate.`)
+  }
+  return { impresa: copia, avvisi }
+}
+
 /** Rinnovo: costa quanto la patente. Se la patente è ancora valida, aggiunge 36 mesi alla scadenza. */
 export function rinnovaPatente(impresa: Impresa, socioId: string, sigla: Sigla): EsitoPatente {
   const copia = clona(impresa)

@@ -77,7 +77,8 @@ var regolamento_default = {
     cassaIniziale: 30,
     responsabile: {
       ruolo: "responsabile",
-      patente: "P.M.C."
+      patenteBase: "P.M.C.",
+      patenti: ["P.M.C.", "P.M.T.", "P.A.S.V.", "P.O.E."]
     },
     contabile: {
       ruolo: "contabile"
@@ -91,7 +92,7 @@ var regolamento_default = {
       manutenzione: 15,
       requisiti: {
         minSoci: 2,
-        patenteResponsabile: "P.M.C.",
+        patenteResponsabile: ["P.M.C.", "P.M.T.", "P.A.S.V.", "P.O.E."],
         contabile: true,
         patenteSoci: [],
         mastroConPatente: null,
@@ -405,6 +406,33 @@ function rilasciaPatente(impresa, socioId, sigla) {
   if (copia.cassa < 0) avvisi.push(`Cassa negativa dopo il pagamento della patente: ${copia.cassa} ${regolamento_default.valuta}`);
   return { impresa: copia, costo, avvisi };
 }
+function impostaPatentiMaster(impresa, socioId, sigleGrezze) {
+  const copia = clona(impresa);
+  const socio = copia.soci.find((s) => s.id === socioId);
+  if (!socio) throw new Error("Socio non trovato");
+  const ammesse = siglePatenti();
+  const richieste = [...new Set(sigleGrezze)].filter((s) => s.trim().length > 0);
+  for (const sigla of richieste) {
+    if (!ammesse.includes(sigla)) throw new Error(`Patente sconosciuta: ${sigla}`);
+  }
+  const prima = socio.patenti.map((p) => p.sigla).sort();
+  const esistenti = new Map(socio.patenti.map((p) => [p.sigla, p]));
+  socio.patenti = richieste.map((sigla) => esistenti.get(sigla) ?? creaPatente(sigla, copia.meseCorrente));
+  const dopo = socio.patenti.map((p) => p.sigla).sort();
+  const avvisi = [];
+  if (prima.join(",") !== dopo.join(",")) {
+    copia.storico.push({
+      id: nuovoId("ev"),
+      mese: copia.meseCorrente,
+      tipo: "patente",
+      testo: `Patenti di ${socio.nome} modificate dal master: ${dopo.length ? dopo.join(", ") : "nessuna"} (prima: ${prima.length ? prima.join(", ") : "nessuna"})`
+    });
+    avvisi.push(`Patenti di ${socio.nome} aggiornate dal master. Nessun costo addebitato alla cassa.`);
+  } else {
+    avvisi.push(`Le patenti di ${socio.nome} non sono cambiate.`);
+  }
+  return { impresa: copia, avvisi };
+}
 function rinnovaPatente(impresa, socioId, sigla) {
   const copia = clona(impresa);
   const socio = copia.soci.find((s) => s.id === socioId);
@@ -528,14 +556,17 @@ function requisitiLivello(impresa, livello, mese) {
     dettaglio: `${nSoci} soci attuali`
   });
   if (req.patenteResponsabile) {
-    const sigla = req.patenteResponsabile;
+    const grezze = req.patenteResponsabile;
+    const sigle = Array.isArray(grezze) ? grezze : [grezze];
     const responsabili = impresa.soci.filter((s) => s.ruolo === "responsabile");
-    const idonei = responsabili.filter((s) => patenteValidaDelSocio(s, sigla, mese));
+    const idoneo = (s) => sigle.some((sigla) => patenteValidaDelSocio(s, sigla, mese));
+    const idonei = responsabili.filter(idoneo);
+    const lista = sigle.join(", ");
     voci.push({
       chiave: "responsabile",
-      etichetta: `Responsabile con patente ${sigla} valida`,
+      etichetta: sigle.length === 1 ? `Responsabile con patente ${lista} valida` : `Responsabile con una patente valida (${lista})`,
       soddisfatto: idonei.length > 0,
-      dettaglio: responsabili.length === 0 ? "Nessun socio con ruolo Responsabile" : responsabili.map((s) => `${s.nome}: ${patenteValidaDelSocio(s, sigla, mese) ? "ok" : `patente ${sigla} mancante o scaduta`}`).join(" \xB7 ")
+      dettaglio: responsabili.length === 0 ? "Nessun socio con ruolo Responsabile" : responsabili.map((s) => `${s.nome}: ${idoneo(s) ? "ok" : `patente valida mancante o scaduta (${lista})`}`).join(" \xB7 ")
     });
   }
   if (req.contabile) {
@@ -1578,6 +1609,13 @@ async function masterImpostazioni(db, master, impresaId, corpo) {
   }
   return { impresa, avvisi };
 }
+async function masterPatenti(db, master, impresaId, corpo) {
+  const socioId = typeof corpo.socioId === "string" ? corpo.socioId : "";
+  if (!socioId) throw new HttpErrore(400, "Indica il socio da aggiornare");
+  if (!Array.isArray(corpo.patenti)) throw new HttpErrore(400, "Le patenti devono essere un elenco");
+  const patenti = corpo.patenti.filter((x) => typeof x === "string");
+  return applicaMaster(db, master, impresaId, "master:impostaPatenti", (impresa) => impostaPatentiMaster(impresa, socioId, patenti));
+}
 async function masterCorrezione(db, master, impresaId, corpo) {
   const campo = typeof corpo.campo === "string" ? corpo.campo : "";
   const delta = Number(corpo.delta);
@@ -1779,12 +1817,13 @@ function verificaFondazione(soci) {
     dettaglio: `${completi.length} soci inseriti`
   });
   const responsabili = soci.filter((s) => s.ruolo === cfg.responsabile.ruolo);
-  const conPatente = responsabili.filter((s) => s.patenti.includes(cfg.responsabile.patente));
+  const patentiAmmesse = cfg.responsabile.patenti;
+  const conPatente = responsabili.filter((s) => s.patenti.some((p) => patentiAmmesse.includes(p)));
   requisiti.push({
     chiave: "responsabile",
-    etichetta: `Un solo Responsabile con patente ${cfg.responsabile.patente}`,
+    etichetta: `Un solo Responsabile con patente valida (${patentiAmmesse.join(", ")})`,
     soddisfatto: responsabili.length === 1 && conPatente.length === 1,
-    dettaglio: responsabili.length === 0 ? "Nessun Responsabile indicato" : responsabili.length > 1 ? `${responsabili.length} Responsabili: deve essere uno solo` : conPatente.length === 1 ? "Responsabile con P.M.C." : `Il Responsabile ${responsabili[0].nome} non ha la ${cfg.responsabile.patente}`
+    dettaglio: responsabili.length === 0 ? "Nessun Responsabile indicato" : responsabili.length > 1 ? `${responsabili.length} Responsabili: deve essere uno solo` : conPatente.length === 1 ? `Responsabile con patente ${responsabili[0].patenti.filter((p) => patentiAmmesse.includes(p)).join(", ")}` : `Il Responsabile ${responsabili[0].nome} non ha una patente valida (${patentiAmmesse.join(", ")})`
   });
   const contabili = soci.filter((s) => s.ruolo === cfg.contabile.ruolo);
   requisiti.push({
@@ -1942,6 +1981,9 @@ async function instradaMaster(request, db, utente, p, metodo) {
     }
     if (p.length === 3 && p[2] === "impostazioni" && metodo === "PATCH") {
       return rispostaJson(await masterImpostazioni(db, utente, id, await leggiCorpo(request)));
+    }
+    if (p.length === 3 && p[2] === "patenti" && metodo === "PUT") {
+      return rispostaJson(await masterPatenti(db, utente, id, await leggiCorpo(request)));
     }
     if (p.length === 3 && p[2] === "correzioni" && metodo === "POST") {
       return rispostaJson(await masterCorrezione(db, utente, id, await leggiCorpo(request)));
