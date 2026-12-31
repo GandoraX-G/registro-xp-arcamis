@@ -27,7 +27,7 @@ const selezioneId = ref<string>(stato.imprese[0]?.id ?? '')
 const noteMaster = ref('')
 const collegamenti = ref<Collegamento[]>([])
 const mappaSoci = reactive<Record<string, string>>({})
-const patentiSocio = reactive<Record<string, string[]>>({})
+const patentiSocio = ref<Record<string, string[]>>({})
 const sigle = siglePatenti()
 
 function pulisci() {
@@ -74,7 +74,7 @@ async function caricaDettaglio() {
   noteMaster.value = ''
   collegamenti.value = []
   for (const chiave of Object.keys(mappaSoci)) delete mappaSoci[chiave]
-  for (const chiave of Object.keys(patentiSocio)) delete patentiSocio[chiave]
+  patentiSocio.value = {}
   if (!selezioneId.value) return
   try {
     const r = await api.impresa(selezioneId.value)
@@ -83,7 +83,7 @@ async function caricaDettaglio() {
     noteMaster.value = r.noteMaster ?? ''
     collegamenti.value = r.collegamenti ?? []
     for (const c of collegamenti.value) mappaSoci[c.socioId] = c.utenteId
-    for (const s of r.impresa.soci) patentiSocio[s.id] = s.patenti.map((p) => p.sigla)
+    patentiSocio.value = Object.fromEntries(r.impresa.soci.map((s) => [s.id, s.patenti.map((p) => p.sigla)]))
   } catch (e) {
     errore.value = messaggioErrore(e)
   }
@@ -122,13 +122,16 @@ async function salvaCollegamenti() {
 
 // --- Patenti dei soci ---
 function togglePatente(socioId: string, sigla: string) {
-  const attuali = patentiSocio[socioId] ?? []
-  patentiSocio[socioId] = attuali.includes(sigla) ? attuali.filter((x) => x !== sigla) : [...attuali, sigla]
+  const attuali = patentiSocio.value[socioId] ?? []
+  patentiSocio.value = {
+    ...patentiSocio.value,
+    [socioId]: attuali.includes(sigla) ? attuali.filter((x) => x !== sigla) : [...attuali, sigla],
+  }
 }
 
 async function salvaPatenti(socioId: string) {
   if (!selezionata.value) return
-  await eseguiMaster(() => api.patenti(selezionata.value!.id, socioId, patentiSocio[socioId] ?? []))
+  await eseguiMaster(() => api.patenti(selezionata.value!.id, socioId, patentiSocio.value[socioId] ?? []))
 }
 
 // --- Sanzioni ---
