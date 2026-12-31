@@ -143,6 +143,9 @@ button.link,button.quiet,button.action,.nav button{border-radius:8px}
 
 /* Icone del menu: SVG monocromatici, colore ereditato */
 .nav button{display:flex;align-items:center;gap:11px}
+.nav a.navtab{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:2px;flex:1;min-width:0;height:58px;min-height:58px;padding:5px 2px 4px;border-radius:0;color:#9ba9c7;text-align:center;text-decoration:none}
+.nav a.navtab:hover{color:#f2c66d}
+@media(min-width:1100px){.nav a.navtab{flex:0 0 auto;flex-direction:row;gap:12px;justify-content:flex-start;height:auto;min-height:48px;padding:12px 13px;border:1px solid transparent;border-radius:10px;font-size:13px;transition:background .16s ease,border-color .16s ease,color .16s ease,transform .16s ease}.nav a.navtab:hover{transform:translateX(2px);background:#18243a;color:var(--text)}}
 .nav .navicon{display:inline-flex;align-items:center;justify-content:center;width:22px;flex:0 0 22px}
 .nav .navicon svg{width:20px;height:20px;stroke-width:1.7;vector-effect:non-scaling-stroke}
 .nav .navlabel{width:auto}

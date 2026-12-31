@@ -1,0 +1,272 @@
+{
+  "valuta": "Mo",
+  "regno": "Arcamis",
+  "tempo": {
+    "manutenzioneMesi": 36,
+    "patenteDurataMesi": 36,
+    "avvisoPatenteMesi": 3,
+    "mesiTrimestreTassa": 3
+  },
+  "fondazione": {
+    "minSoci": 2,
+    "costoTotale": 480,
+    "vociCosto": [
+      { "nome": "Tassa di costituzione", "importo": 150 },
+      { "nome": "Sede modesta", "importo": 300 },
+      { "nome": "Cassa iniziale", "importo": 30 }
+    ],
+    "cassaIniziale": 30,
+    "responsabile": {
+      "ruolo": "responsabile",
+      "patente": "P.M.C."
+    },
+    "contabile": {
+      "ruolo": "contabile"
+    }
+  },
+  "livelli": [
+    {
+      "livello": 1,
+      "nome": "Bottega Artigiana",
+      "costo": 480,
+      "manutenzione": 15,
+      "requisiti": {
+        "minSoci": 2,
+        "patenteResponsabile": "P.M.C.",
+        "contabile": true,
+        "patenteSoci": [],
+        "mastroConPatente": null,
+        "livelloMestiereMinimo": 0,
+        "approvazioneCamera": false
+      },
+      "benefici": [
+        "Cassa e magazzino comuni",
+        "Crafting il 10% più rapido in sede",
+        "Vendita diretta a prezzo pieno"
+      ]
+    },
+    {
+      "livello": 2,
+      "nome": "Fondaco / Officina",
+      "costo": 650,
+      "manutenzione": 50,
+      "requisiti": {
+        "minSoci": 3,
+        "patenteResponsabile": null,
+        "contabile": false,
+        "patenteSoci": ["P.M.T."],
+        "mastroConPatente": null,
+        "livelloMestiereMinimo": 0,
+        "approvazioneCamera": false
+      },
+      "benefici": [
+        "A scelta: -10% materie oppure -25% tempo di crafting",
+        "Dipendenti PNG (fino a 2)",
+        "Magazzino sicuro da furti"
+      ]
+    },
+    {
+      "livello": 3,
+      "nome": "Compagnia Commerciale",
+      "costo": 2000,
+      "manutenzione": 200,
+      "requisiti": {
+        "minSoci": 4,
+        "patenteResponsabile": "P.A.S.V.",
+        "contabile": false,
+        "patenteSoci": [],
+        "mastroConPatente": null,
+        "livelloMestiereMinimo": 0,
+        "approvazioneCamera": false
+      },
+      "benefici": [
+        "Appalti prioritari del Regno",
+        "Materiali rari fuori mercato comune",
+        "Sconto del 10% sulle licenze dei soci"
+      ]
+    },
+    {
+      "livello": 4,
+      "nome": "Grande Corporazione",
+      "costo": 10000,
+      "manutenzione": 500,
+      "requisiti": {
+        "minSoci": 5,
+        "patenteResponsabile": null,
+        "contabile": false,
+        "patenteSoci": [],
+        "mastroConPatente": "P.O.E.",
+        "livelloMestiereMinimo": 4,
+        "approvazioneCamera": true
+      },
+      "benefici": [
+        "Materie e tempi di crafting dimezzati per il gruppo",
+        "Influenza politica, contatti e supporto logistico"
+      ]
+    }
+  ],
+  "patenti": [
+    {
+      "sigla": "P.M.C.",
+      "nome": "Base",
+      "costo": 50,
+      "chi": "Osti, Sarti, Falegnami, Artisti",
+      "permette": "Beni comuni (cibo, abiti, mobili, arte non magica), commesse fino a 500 Mo anche statali, alcol fino a Grado II",
+      "limiti": "Vietato produrre veleni o sostanze alchemiche pure",
+      "commesseStataliOltre": null,
+      "mestiereMinimo": 0,
+      "apprendistiMax": 0
+    },
+    {
+      "sigla": "P.M.T.",
+      "nome": "Tecnica",
+      "costo": 110,
+      "chi": "Fabbri, Gioiellieri, Architetti, Cartografi",
+      "permette": "Armi, armature pesanti, strutture, oggetti magici Comuni, mappe e documenti ufficiali",
+      "limiti": "Le armi da guerra vanno tracciate",
+      "commesseStataliOltre": 1000,
+      "mestiereMinimo": 0,
+      "apprendistiMax": 0
+    },
+    {
+      "sigla": "P.A.S.V.",
+      "nome": "Alchemica",
+      "costo": 180,
+      "chi": "Alchimisti, Artigiani Hextech",
+      "permette": "Pozioni fino a Non Comuni, veleni etichettati, motori Hextech, Inchiostri Magici",
+      "limiti": "Ogni boccetta è tracciata col Marchio Spettrale e registrata nel Libretto Acquisti",
+      "commesseStataliOltre": 1000,
+      "mestiereMinimo": 0,
+      "apprendistiMax": 0
+    },
+    {
+      "sigla": "P.O.E.",
+      "nome": "Maestra",
+      "costo": 400,
+      "chi": "Maestri Artigiani (mestiere 4+)",
+      "permette": "Commesse di Corte, +20% valore delle opere di pregio, formazione fino a 3 apprendisti",
+      "limiti": "Materiali speciali su approvazione del Consiglio",
+      "commesseStataliOltre": 1000,
+      "mestiereMinimo": 4,
+      "apprendistiMax": 3
+    }
+  ],
+  "patentiComuni": {
+    "scontoLicenzeLivello3": 0.10,
+    "vantaggi": [
+      "Intervento prioritario della Guardia in caso di truffe",
+      "Vantaggio alle prove di Persuasione sul proprio mestiere",
+      "Copertura assicurativa del 30% sugli incidenti in laboratorio",
+      "Esenzione dai controlli arbitrari"
+    ],
+    "commesseStataliOltre": 1000,
+    "soloPatentiCommesseStatali": ["P.M.T.", "P.A.S.V.", "P.O.E."]
+  },
+  "contratti": [
+    { "sigla": "P.M.C.", "nome": "Contratto di fornitura P.M.C.", "investimento": 45, "rendita": 50 },
+    { "sigla": "P.M.T.", "nome": "Contratto di fornitura P.M.T.", "investimento": 120, "rendita": 150 },
+    { "sigla": "P.A.S.V.", "nome": "Contratto di fornitura P.A.S.V.", "investimento": 300, "rendita": 250 },
+    { "sigla": "P.O.E.", "nome": "Contratto di fornitura P.O.E.", "investimento": 750, "rendita": 500 }
+  ],
+  "orto": {
+    "massimo": 1,
+    "investimento": 80,
+    "rendita": 30
+  },
+  "affitto": {
+    "percentualeMin": 0.10,
+    "percentualeMax": 0.15,
+    "descrizione": "Affitto di una struttura libera: 10–15% del suo valore al mese"
+  },
+  "dipendenti": {
+    "livelloMinimo": 2,
+    "massimo": 2,
+    "renditaPerDipendente": 10
+  },
+  "venditaDiretta": {
+    "ricaricoMin": 0.20,
+    "ricaricoMax": 0.40
+  },
+  "banco": {
+    "regoleRicarico": [
+      { "min": 0, "max": 9, "ricarico": 0 },
+      { "min": 10, "max": 14, "ricarico": 0.20 },
+      { "min": 15, "max": 19, "ricarico": 0.30 },
+      { "min": 20, "max": null, "ricarico": 0.40 }
+    ],
+    "materialiMassimiPerLivello": {
+      "1": 50,
+      "2": 150,
+      "3": 300,
+      "4": 750
+    },
+    "provePerMese": 1
+  },
+  "chiusuraMese": {
+    "tassaCamera": 0.01,
+    "mesiEsenzioneTassa": 3,
+    "quotaRiserva": 0.10,
+    "quotaUtileSoci": 0.90,
+    "decimali": 2
+  },
+  "apprendisti": {
+    "costoMensile": {
+      "PNG": 8,
+      "PG": 20
+    },
+    "nota": "Non firmano documenti legali"
+  },
+  "soci": {
+    "quorumVoto": { "numeratore": 2, "denominatore": 3 },
+    "mesiRimedioRequisiti": 1,
+    "nota": "Le dimissioni non richiedono voto. Chi esce riceve la sua parte uguale della cassa; Riserva e sede restano."
+  },
+  "sanzioni": {
+    "lieve": {
+      "multa": 50,
+      "mesiRegolarizzazione": 1,
+      "descrizione": "Multa 50 Mo e regolarizzazione entro 15 giorni. Se non avviene, diventa Grave.",
+      "esempi": [
+        "Registro non aggiornato",
+        "Tassa Camera non pagata (primo richiamo)",
+        "Manutenzione non pagata",
+        "Insegna non conforme",
+        "Apprendista senza contratto",
+        "Dichiarazione armi mancata la prima volta"
+      ]
+    },
+    "grave": {
+      "multa": 200,
+      "sospensioneMesi": 3,
+      "descrizione": "Multa 200 Mo e sospensione di 3 mesi di Contratti e affitti, prolungata finché la situazione non è regolarizzata. Il Lavoro al Banco resta consentito.",
+      "esempi": [
+        "Registro falsificato",
+        "Dichiarazione armi mancata più volte",
+        "Produzione magica fuori dai permessi della patente",
+        "Ispezione U.R.V. fallita"
+      ]
+    },
+    "gravissima": {
+      "descrizione": "Scioglimento coatto, confisca della cassa e Sigillo Spezzato ai soci. Per la Grande Corporazione anche revoca dell'approvazione.",
+      "esempi": [
+        "Contraffazione del Timbro d'Impresa",
+        "Esercizio senza patente valida",
+        "Uso scorretto del Sigillo"
+      ]
+    },
+    "segnalazioneCameraDa": "grave"
+  },
+  "alleanze": {
+    "commerciale": {
+      "maxImprese": 3,
+      "costoPerImpresa": 20,
+      "durataMinMesi": 3,
+      "durataMaxMesi": 12,
+      "scontoAcquisti": 0.05,
+      "bandiOltre": 1000
+    },
+    "jointVenture": {
+      "costo": 30
+    }
+  }
+}
