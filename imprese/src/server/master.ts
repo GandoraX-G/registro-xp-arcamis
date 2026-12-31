@@ -4,6 +4,7 @@ import { HttpErrore } from './http'
 import { impresaAccessibile, parseImpresa, registraAzione, salvaImpresa } from './imprese'
 import { normalizzaImpresa } from '../lib/normalizza'
 import { assegnaSanzione, descrizioneGravita, regolarizzaSanzione, segnaMultaPagata } from '../lib/sanzioni'
+import { impostaPatentiMaster } from '../lib/licenze'
 import { correzioneMaster, eventoAnnullamento, impostaApprovazioneCamera, impostaProduzioneFerma, type CampoCorrezione } from '../lib/azioni'
 import type { Alleanza, Giocatore, Gravita, Impresa, JointVenture, Utente } from '../lib/tipi'
 import type { EsitoAzione } from '../lib/azioni'
@@ -136,6 +137,14 @@ export async function masterImpostazioni(db: D1Database, master: Utente, impresa
     await registraAzione(db, { impresaId, utente: master, mese: impresa.meseCorrente, azione: 'master:note', dettagli: {} })
   }
   return { impresa, avvisi }
+}
+
+export async function masterPatenti(db: D1Database, master: Utente, impresaId: string, corpo: Record<string, unknown>): Promise<RispostaAzioneMaster> {
+  const socioId = typeof corpo.socioId === 'string' ? corpo.socioId : ''
+  if (!socioId) throw new HttpErrore(400, 'Indica il socio da aggiornare')
+  if (!Array.isArray(corpo.patenti)) throw new HttpErrore(400, 'Le patenti devono essere un elenco')
+  const patenti = corpo.patenti.filter((x): x is string => typeof x === 'string')
+  return applicaMaster(db, master, impresaId, 'master:impostaPatenti', (impresa) => impostaPatentiMaster(impresa, socioId, patenti))
 }
 
 export async function masterCorrezione(db: D1Database, master: Utente, impresaId: string, corpo: Record<string, unknown>): Promise<RispostaAzioneMaster> {

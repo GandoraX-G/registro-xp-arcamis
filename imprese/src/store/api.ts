@@ -126,6 +126,8 @@ export const api = {
     richiesta<RispostaAzione>('PATCH', `${BASE}/master/imprese/${encodeURIComponent(impresaId)}/impostazioni`, corpo),
   correzione: (impresaId: string, corpo: { campo: string; delta: number; motivo: string }) =>
     richiesta<RispostaAzione>('POST', `${BASE}/master/imprese/${encodeURIComponent(impresaId)}/correzioni`, corpo),
+  patenti: (impresaId: string, socioId: string, patenti: string[]) =>
+    richiesta<RispostaAzione>('PUT', `${BASE}/master/imprese/${encodeURIComponent(impresaId)}/patenti`, { socioId, patenti }),
   annullaChiusura: (impresaId: string, motivo: string) =>
     richiesta<RispostaAzione>('POST', `${BASE}/master/imprese/${encodeURIComponent(impresaId)}/chiusure/annulla`, { motivo }),
   collegamenti: (impresaId: string, collegamenti: { utenteId: string; socioId: string }[]) =>

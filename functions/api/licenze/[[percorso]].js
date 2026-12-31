@@ -406,6 +406,33 @@ function rilasciaPatente(impresa, socioId, sigla) {
   if (copia.cassa < 0) avvisi.push(`Cassa negativa dopo il pagamento della patente: ${copia.cassa} ${regolamento_default.valuta}`);
   return { impresa: copia, costo, avvisi };
 }
+function impostaPatentiMaster(impresa, socioId, sigleGrezze) {
+  const copia = clona(impresa);
+  const socio = copia.soci.find((s) => s.id === socioId);
+  if (!socio) throw new Error("Socio non trovato");
+  const ammesse = siglePatenti();
+  const richieste = [...new Set(sigleGrezze)].filter((s) => s.trim().length > 0);
+  for (const sigla of richieste) {
+    if (!ammesse.includes(sigla)) throw new Error(`Patente sconosciuta: ${sigla}`);
+  }
+  const prima = socio.patenti.map((p) => p.sigla).sort();
+  const esistenti = new Map(socio.patenti.map((p) => [p.sigla, p]));
+  socio.patenti = richieste.map((sigla) => esistenti.get(sigla) ?? creaPatente(sigla, copia.meseCorrente));
+  const dopo = socio.patenti.map((p) => p.sigla).sort();
+  const avvisi = [];
+  if (prima.join(",") !== dopo.join(",")) {
+    copia.storico.push({
+      id: nuovoId("ev"),
+      mese: copia.meseCorrente,
+      tipo: "patente",
+      testo: `Patenti di ${socio.nome} modificate dal master: ${dopo.length ? dopo.join(", ") : "nessuna"} (prima: ${prima.length ? prima.join(", ") : "nessuna"})`
+    });
+    avvisi.push(`Patenti di ${socio.nome} aggiornate dal master. Nessun costo addebitato alla cassa.`);
+  } else {
+    avvisi.push(`Le patenti di ${socio.nome} non sono cambiate.`);
+  }
+  return { impresa: copia, avvisi };
+}
 function rinnovaPatente(impresa, socioId, sigla) {
   const copia = clona(impresa);
   const socio = copia.soci.find((s) => s.id === socioId);
@@ -1582,6 +1609,13 @@ async function masterImpostazioni(db, master, impresaId, corpo) {
   }
   return { impresa, avvisi };
 }
+async function masterPatenti(db, master, impresaId, corpo) {
+  const socioId = typeof corpo.socioId === "string" ? corpo.socioId : "";
+  if (!socioId) throw new HttpErrore(400, "Indica il socio da aggiornare");
+  if (!Array.isArray(corpo.patenti)) throw new HttpErrore(400, "Le patenti devono essere un elenco");
+  const patenti = corpo.patenti.filter((x) => typeof x === "string");
+  return applicaMaster(db, master, impresaId, "master:impostaPatenti", (impresa) => impostaPatentiMaster(impresa, socioId, patenti));
+}
 async function masterCorrezione(db, master, impresaId, corpo) {
   const campo = typeof corpo.campo === "string" ? corpo.campo : "";
   const delta = Number(corpo.delta);
@@ -1947,6 +1981,9 @@ async function instradaMaster(request, db, utente, p, metodo) {
     }
     if (p.length === 3 && p[2] === "impostazioni" && metodo === "PATCH") {
       return rispostaJson(await masterImpostazioni(db, utente, id, await leggiCorpo(request)));
+    }
+    if (p.length === 3 && p[2] === "patenti" && metodo === "PUT") {
+      return rispostaJson(await masterPatenti(db, utente, id, await leggiCorpo(request)));
     }
     if (p.length === 3 && p[2] === "correzioni" && metodo === "POST") {
       return rispostaJson(await masterCorrezione(db, utente, id, await leggiCorpo(request)));

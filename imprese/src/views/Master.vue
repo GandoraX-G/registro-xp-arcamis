@@ -16,6 +16,7 @@ import { descrizioneGravita, esempiGravita, etichettaGravita, multaSanzione, seg
 import { datiLivello, verificaUpgrade } from '../lib/requisiti'
 import { nuovoValoreCorrezione, type CampoCorrezione } from '../lib/azioni'
 import { formattaMo, regolamento } from '../lib/util'
+import { datiPatente, siglePatenti } from '../lib/licenze'
 
 const emit = defineEmits<{ apri: [id: string]; cambiato: [] }>()
 
@@ -26,6 +27,8 @@ const selezioneId = ref<string>(stato.imprese[0]?.id ?? '')
 const noteMaster = ref('')
 const collegamenti = ref<Collegamento[]>([])
 const mappaSoci = reactive<Record<string, string>>({})
+const patentiSocio = reactive<Record<string, string[]>>({})
+const sigle = siglePatenti()
 
 function pulisci() {
   messaggio.value = ''
@@ -71,6 +74,7 @@ async function caricaDettaglio() {
   noteMaster.value = ''
   collegamenti.value = []
   for (const chiave of Object.keys(mappaSoci)) delete mappaSoci[chiave]
+  for (const chiave of Object.keys(patentiSocio)) delete patentiSocio[chiave]
   if (!selezioneId.value) return
   try {
     const r = await api.impresa(selezioneId.value)
@@ -79,6 +83,7 @@ async function caricaDettaglio() {
     noteMaster.value = r.noteMaster ?? ''
     collegamenti.value = r.collegamenti ?? []
     for (const c of collegamenti.value) mappaSoci[c.socioId] = c.utenteId
+    for (const s of r.impresa.soci) patentiSocio[s.id] = s.patenti.map((p) => p.sigla)
   } catch (e) {
     errore.value = messaggioErrore(e)
   }
@@ -113,6 +118,17 @@ async function salvaCollegamenti() {
   } finally {
     salvandoCollegamenti.value = false
   }
+}
+
+// --- Patenti dei soci ---
+function togglePatente(socioId: string, sigla: string) {
+  const attuali = patentiSocio[socioId] ?? []
+  patentiSocio[socioId] = attuali.includes(sigla) ? attuali.filter((x) => x !== sigla) : [...attuali, sigla]
+}
+
+async function salvaPatenti(socioId: string) {
+  if (!selezionata.value) return
+  await eseguiMaster(() => api.patenti(selezionata.value!.id, socioId, patentiSocio[socioId] ?? []))
 }
 
 // --- Sanzioni ---
@@ -352,6 +368,38 @@ const ultimaChiusura = computed(() => {
       <button class="btn primario" :disabled="salvandoCollegamenti" @click="salvaCollegamenti">
         {{ salvandoCollegamenti ? 'Salvataggio…' : 'Salva collegamenti' }}
       </button>
+    </section>
+
+    <!-- Patenti dei soci -->
+    <section class="card">
+      <h3>Patenti dei soci</h3>
+      <p class="piccolo muto">
+        Scegli quali patenti ha ogni socio. Le patenti già presenti mantengono le loro date; quelle nuove partono dal mese
+        corrente (scadenza dopo {{ regolamento.tempo.patenteDurataMesi }} mesi). Nessun costo addebitato alla cassa.
+        Ogni modifica finisce nello storico.
+      </p>
+      <div v-for="s in selezionata.soci" :key="`pat-${s.id}`" class="card">
+        <div class="riga spuntata">
+          <strong>{{ s.nome }}</strong>
+          <span class="piccolo muto">{{ s.mestiere || 'mestiere n/d' }} · liv. {{ s.livelloMestiere }}</span>
+        </div>
+        <div class="riga">
+          <label v-for="sigla in sigle" :key="sigla" class="etichetta-check">
+            <input
+              type="checkbox"
+              :checked="(patentiSocio[s.id] ?? []).includes(sigla)"
+              @change="togglePatente(s.id, sigla)"
+            />
+            <span>
+              <strong>{{ sigla }}</strong> {{ datiPatente(sigla).nome }}
+              <small v-if="s.patenti.some((p) => p.sigla === sigla)" class="muto">
+                (fino al mese {{ s.patenti.find((p) => p.sigla === sigla)?.scadenzaMese }})
+              </small>
+            </span>
+          </label>
+        </div>
+        <button class="btn piccolo primario" @click="salvaPatenti(s.id)">Salva patenti di {{ s.nome }}</button>
+      </div>
     </section>
 
     <!-- Sanzioni -->

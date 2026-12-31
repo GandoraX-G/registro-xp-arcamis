@@ -14,6 +14,7 @@ import {
   masterEliminaImpresa,
   masterImpostazioni,
   masterMulta,
+  masterPatenti,
   masterRegolarizza,
   masterSanzione,
 } from './master'
@@ -101,6 +102,9 @@ async function instradaMaster(request: Request, db: D1Database, utente: Utente, 
     }
     if (p.length === 3 && p[2] === 'impostazioni' && metodo === 'PATCH') {
       return rispostaJson(await masterImpostazioni(db, utente, id, await leggiCorpo(request)))
+    }
+    if (p.length === 3 && p[2] === 'patenti' && metodo === 'PUT') {
+      return rispostaJson(await masterPatenti(db, utente, id, await leggiCorpo(request)))
     }
     if (p.length === 3 && p[2] === 'correzioni' && metodo === 'POST') {
       return rispostaJson(await masterCorrezione(db, utente, id, await leggiCorpo(request)))
