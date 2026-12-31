@@ -118,28 +118,31 @@ export function impostaPatentiMaster(
   const copia = clona(impresa)
   const socio = copia.soci.find((s) => s.id === socioId)
   if (!socio) throw new Error('Socio non trovato')
+
   const ammesse = siglePatenti()
-  const richieste = [...new Set(sigleGrezze)].filter((s) => s.trim().length > 0)
-  for (const sigla of richieste) {
-    if (!ammesse.includes(sigla as Sigla)) throw new Error(`Patente sconosciuta: ${sigla}`)
+  const richieste = [...new Set(sigleGrezze.filter((s) => s.trim().length > 0))]
+  if (richieste.some((s) => !ammesse.includes(s as Sigla))) {
+    throw new Error(`Patente sconosciuta: ${richieste.find((s) => !ammesse.includes(s as Sigla))}`)
   }
-  const prima = socio.patenti.map((p) => p.sigla).sort()
+
+  const prima = socio.patenti.map((p) => p.sigla)
   const esistenti = new Map(socio.patenti.map((p) => [p.sigla, p]))
   socio.patenti = (richieste as Sigla[]).map((sigla) => esistenti.get(sigla) ?? creaPatente(sigla, copia.meseCorrente))
-  const dopo = socio.patenti.map((p) => p.sigla).sort()
-  const avvisi: string[] = []
-  if (prima.join(',') !== dopo.join(',')) {
+  const dopo = socio.patenti.map((p) => p.sigla)
+
+  const cambiata = prima.length !== dopo.length || prima.some((s) => !dopo.includes(s))
+  if (cambiata) {
     copia.storico.push({
       id: nuovoId('ev'),
       mese: copia.meseCorrente,
       tipo: 'patente',
-      testo: `Patenti di ${socio.nome} modificate dal master: ${dopo.length ? dopo.join(', ') : 'nessuna'} (prima: ${prima.length ? prima.join(', ') : 'nessuna'})`,
+      testo: `Patenti di ${socio.nome}: ${dopo.join(', ') || 'nessuna'} (prima: ${prima.join(', ') || 'nessuna'})`,
     })
-    avvisi.push(`Patenti di ${socio.nome} aggiornate dal master. Nessun costo addebitato alla cassa.`)
-  } else {
-    avvisi.push(`Le patenti di ${socio.nome} non sono cambiate.`)
   }
-  return { impresa: copia, avvisi }
+  return {
+    impresa: copia,
+    avvisi: [cambiata ? `Patenti di ${socio.nome} aggiornate dal master. Nessun costo addebitato alla cassa.` : `Le patenti di ${socio.nome} non sono cambiate.`],
+  }
 }
 
 /** Rinnovo: costa quanto la patente. Se la patente è ancora valida, aggiunge 36 mesi alla scadenza. */
