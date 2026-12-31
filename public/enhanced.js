@@ -27,15 +27,15 @@ function docsPage(){
     ['Ricerca complessa','A discrezione del DM','Per argomenti vasti, il DM può richiedere 3 prove di Intelligenza riuscite prima di fornire le informazioni complete.']
   ];
   const ranghi=[
-    ['Ferro','100–200','100','120','140','160','180','200','20','50–200'],
-    ['Bronzo','450–650','450','490','530','570','610','650','40','150–300'],
-    ['Argento','900–1500','900','1020','1140','1260','1380','1500','120','250–400'],
-    ['Oro','1400–2000','1400','1520','1640','1760','1880','2000','120','350–500'],
-    ['Platino','1600–2200','1600','1720','1840','1960','2080','2200','120','450–600'],
-    ['Smeraldo','1800–2400','1800','1920','2040','2160','2280','2400','120','550–700'],
-    ['Diamante','2000–2600','2000','2120','2240','2360','2480','2600','120','650–800'],
-    ['Grandmaster','2200–2800','2200','2320','2440','2560','2680','2800','120','750–900'],
-    ['Challenger','3000','','','','','','','','850–1000']
+    ['Ferro','100–200','100','120','140','160','180','200','20','50–200','25–80 MO'],
+    ['Bronzo','450–650','450','490','530','570','610','650','40','150–300','50–250 MO'],
+    ['Argento','900–1500','900','1020','1140','1260','1380','1500','120','250–400','100–650 MO'],
+    ['Oro','1400–2000','1400','1520','1640','1760','1880','2000','120','350–500','200–1.250 MO'],
+    ['Platino','1600–2200','1600','1720','1840','1960','2080','2200','120','450–600','400–2.500 MO'],
+    ['Smeraldo','1800–2400','1800','1920','2040','2160','2280','2400','120','550–700','800–3.000 MO'],
+    ['Diamante','2000–2600','2000','2120','2240','2360','2480','2600','120','650–800','1.600–6.250 MO'],
+    ['Grandmaster','2200–2800','2200','2320','2440','2560','2680','2800','120','750–900','3.200–12.500 MO'],
+    ['Challenger','3000','','','','','','','','850–1000','Valutare tra master']
   ];
   const quota=[
     ['Individuale','5 MO','14 MO','24 MO'],
@@ -157,7 +157,8 @@ function docsPage(){
     +'<h2>Assegnazione degli XP da parte dei DM</h2>'
     +'<p class="sub">Il sistema in prova prevede sei fasce di ricompensa per ogni rango: la scala di difficoltà va da 1 a 6, come nel foglio di prova. Il DM valuta la difficoltà della sessione e usa l’intervallo della fascia corrispondente. Una sessione semplice e senza rischio concreto di morte ricade verso le fasce basse, una sessione mortale verso quelle alte. Il valore preciso dentro l’intervallo lo sceglie il DM.</p>'
     +'<h3>Tabella del foglio di prova</h3>'
-    +tabella(['Rango','XP','1','2','3','4','5','6','Distacco','Bonus'],ranghi)
+    +tabella(['Rango','XP','1','2','3','4','5','6','Distacco','Bonus','Oro a testa'],ranghi)
+    +'<p class="sub">La colonna «Oro a testa» indica i range di oro da droppare a ogni personaggio, presi dal foglio <a class="link" href="https://docs.google.com/spreadsheets/d/1WDG_M1Y_1CasArUdEFxu_tXxKBskOSi-VZv1_XoYnaw/edit?usp=sharing" target="_blank" rel="noopener">Range XP</a> (colonna Valore Monetario). Per il rango Challenger la ricompensa va valutata tra master.</p>'
     +'<p class="sub">La stessa fascia rappresenta lo stesso grado di ricompensa rispetto al rango: una fascia alta per Ferro, Bronzo o Argento occupa la stessa posizione nelle rispettive tabelle, con quantità di XP scalate per rango.</p>'
     +'<p class="sub">Le colonne da 1 a 6 sono le fasce di difficoltà: la 1 è la sessione più semplice, la 6 la più letale.</p>'
     +'<p class="sub">L’obiettivo è dare ai DM un criterio comune per motivare le differenze di XP tra sessioni e ridurre i dubbi sui favoritismi, mantenendo un margine di scelta nella ricompensa finale. I valori effettivi restano quelli del <a class="link" href="https://docs.google.com/spreadsheets/d/1apE9ZoOkVRsTAUb1CQVeqC5rYY0xdAy5gPtc_n3iLPs/edit?usp=drivesdk" target="_blank" rel="noopener">foglio XP di prova</a>.</p>'
