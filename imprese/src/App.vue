@@ -97,6 +97,8 @@ const visteSemplici: Record<VistaSemplice, Vista> = {
 }
 
 function vaiA(nome: VistaSemplice) {
+  // La Vista Master è riservata agli account admin del Registro (ruolo master).
+  if (nome === 'master' && !eMaster.value) return
   vista.value = { ...visteSemplici[nome] } as Vista
 }
 
@@ -221,7 +223,7 @@ const {
       <Home v-else-if="vista.nome === 'home'" @apri="apri" @nuova="vista = { nome: 'fondazione' }" />
       <Fondazione v-else-if="vista.nome === 'fondazione'" @creata="apri" @annulla="vai('home')" />
       <ImpresaView v-else-if="vista.nome === 'impresa'" :impresa-id="vista.id" @indietro="vai('home')" />
-      <Master v-else-if="vista.nome === 'master'" @apri="apri" @cambiato="caricaDati" />
+      <Master v-else-if="vista.nome === 'master' && eMaster" @apri="apri" @cambiato="caricaDati" />
       <Alleanze v-else />
     </main>
   </div>
