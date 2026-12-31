@@ -90,6 +90,22 @@ const plansAfter = await call('session-plans', { cookie });
 const restoredPlan = (Array.isArray(plansAfter.data) ? plansAfter.data : []).find(p => p.id === planId);
 ok('ripristino piano e partecipazione', !!restoredPlan && restoredPlan.status === 'completed' && restoredPlan.participants.some(p => p.player_id === player.data.id && p.availability === 'available'), JSON.stringify(restoredPlan));
 
+// Modifica di una sessione già registrata: cambio dati, nuovo PG e XP aggiornati.
+const player2 = await call('players', { method: 'POST', cookie, body: { name: 'Bram Test', class: 'Fabbro', race: 'Nano', level: '2' } });
+const editedTitle = 'Sessione smoke modificata';
+const edited = await call('sessions', { method: 'PUT', cookie, body: { uid: [date, 'Principale', 'Sessione smoke'].join('|'), date, type: 'Principale', title: editedTitle, summary: 'Diario aggiornato', location: 'Arcamis', gp_amount: 15, gp_per: 'testa', gp: '', items: '', participants: [{ id: entry?.id, player_id: player.data.id, xp: 150 }, { player_id: player2.data.id, xp: 80 }] } });
+ok('modifica sessione con nuovo PG e XP', edited.status === 200 && edited.data.uid === [date, 'Principale', editedTitle].join('|'), JSON.stringify(edited.data));
+const entriesEdited = await call('entries', { cookie });
+const ed = Array.isArray(entriesEdited.data) ? entriesEdited.data : [];
+ok('sessione modificata: PG aggiunto e XP aggiornati', ed.some(e => e.player_id === player.data.id && e.title === editedTitle && e.xp === 150) && ed.some(e => e.player_id === player2.data.id && e.title === editedTitle && e.xp === 80), JSON.stringify(ed));
+const advEdited = await call('adventures', { cookie });
+const adv = (Array.isArray(advEdited.data) ? advEdited.data : []).find(a => a.title === editedTitle);
+ok('diario aggiornato e senza fama', !!adv && adv.summary === 'Diario aggiornato' && !('fame' in adv), JSON.stringify(adv));
+const editedAgain = await call('sessions', { method: 'PUT', cookie, body: { uid: [date, 'Principale', editedTitle].join('|'), date, type: 'Principale', title: editedTitle, summary: 'Diario aggiornato', participants: [{ id: entry?.id, player_id: player.data.id, xp: 120 }] } });
+ok('togliere un partecipante lo sposta nel cestino', editedAgain.status === 200, JSON.stringify(editedAgain.data));
+const entriesAfterRemove = await call('entries', { cookie });
+ok('voce XP del partecipante rimosso nel cestino', Array.isArray(entriesAfterRemove.data) && !entriesAfterRemove.data.some(e => e.player_id === player2.data.id), JSON.stringify(entriesAfterRemove.data));
+
 const settings = await call('settings', { cookie });
 ok('backup registra last_backup_at', settings.status === 200 && !!settings.data.last_backup_at, JSON.stringify(settings.data));
 

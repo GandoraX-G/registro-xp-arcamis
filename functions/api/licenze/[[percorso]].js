@@ -77,7 +77,8 @@ var regolamento_default = {
     cassaIniziale: 30,
     responsabile: {
       ruolo: "responsabile",
-      patente: "P.M.C."
+      patenteBase: "P.M.C.",
+      patenti: ["P.M.C.", "P.M.T.", "P.A.S.V.", "P.O.E."]
     },
     contabile: {
       ruolo: "contabile"
@@ -91,7 +92,7 @@ var regolamento_default = {
       manutenzione: 15,
       requisiti: {
         minSoci: 2,
-        patenteResponsabile: "P.M.C.",
+        patenteResponsabile: ["P.M.C.", "P.M.T.", "P.A.S.V.", "P.O.E."],
         contabile: true,
         patenteSoci: [],
         mastroConPatente: null,
@@ -528,14 +529,17 @@ function requisitiLivello(impresa, livello, mese) {
     dettaglio: `${nSoci} soci attuali`
   });
   if (req.patenteResponsabile) {
-    const sigla = req.patenteResponsabile;
+    const grezze = req.patenteResponsabile;
+    const sigle = Array.isArray(grezze) ? grezze : [grezze];
     const responsabili = impresa.soci.filter((s) => s.ruolo === "responsabile");
-    const idonei = responsabili.filter((s) => patenteValidaDelSocio(s, sigla, mese));
+    const idoneo = (s) => sigle.some((sigla) => patenteValidaDelSocio(s, sigla, mese));
+    const idonei = responsabili.filter(idoneo);
+    const lista = sigle.join(", ");
     voci.push({
       chiave: "responsabile",
-      etichetta: `Responsabile con patente ${sigla} valida`,
+      etichetta: sigle.length === 1 ? `Responsabile con patente ${lista} valida` : `Responsabile con una patente valida (${lista})`,
       soddisfatto: idonei.length > 0,
-      dettaglio: responsabili.length === 0 ? "Nessun socio con ruolo Responsabile" : responsabili.map((s) => `${s.nome}: ${patenteValidaDelSocio(s, sigla, mese) ? "ok" : `patente ${sigla} mancante o scaduta`}`).join(" \xB7 ")
+      dettaglio: responsabili.length === 0 ? "Nessun socio con ruolo Responsabile" : responsabili.map((s) => `${s.nome}: ${idoneo(s) ? "ok" : `patente valida mancante o scaduta (${lista})`}`).join(" \xB7 ")
     });
   }
   if (req.contabile) {
@@ -1779,12 +1783,13 @@ function verificaFondazione(soci) {
     dettaglio: `${completi.length} soci inseriti`
   });
   const responsabili = soci.filter((s) => s.ruolo === cfg.responsabile.ruolo);
-  const conPatente = responsabili.filter((s) => s.patenti.includes(cfg.responsabile.patente));
+  const patentiAmmesse = cfg.responsabile.patenti;
+  const conPatente = responsabili.filter((s) => s.patenti.some((p) => patentiAmmesse.includes(p)));
   requisiti.push({
     chiave: "responsabile",
-    etichetta: `Un solo Responsabile con patente ${cfg.responsabile.patente}`,
+    etichetta: `Un solo Responsabile con patente valida (${patentiAmmesse.join(", ")})`,
     soddisfatto: responsabili.length === 1 && conPatente.length === 1,
-    dettaglio: responsabili.length === 0 ? "Nessun Responsabile indicato" : responsabili.length > 1 ? `${responsabili.length} Responsabili: deve essere uno solo` : conPatente.length === 1 ? "Responsabile con P.M.C." : `Il Responsabile ${responsabili[0].nome} non ha la ${cfg.responsabile.patente}`
+    dettaglio: responsabili.length === 0 ? "Nessun Responsabile indicato" : responsabili.length > 1 ? `${responsabili.length} Responsabili: deve essere uno solo` : conPatente.length === 1 ? `Responsabile con patente ${responsabili[0].patenti.filter((p) => patentiAmmesse.includes(p)).join(", ")}` : `Il Responsabile ${responsabili[0].nome} non ha una patente valida (${patentiAmmesse.join(", ")})`
   });
   const contabili = soci.filter((s) => s.ruolo === cfg.contabile.ruolo);
   requisiti.push({
