@@ -13,6 +13,7 @@ import { riepilogoDiscord } from '../discord'
 import type { Impresa, Sigla } from '../tipi'
 import { arrotonda } from '../util'
 import { prossimoVersamentoTassa } from '../scadenze'
+import { movimentiCassa, riepilogoCassa, totaliMovimenti } from '../cassa'
 
 function impresaBase(over: Partial<Impresa> = {}): Impresa {
   const i = contrattoTest()
@@ -47,6 +48,16 @@ describe('Fondazione', () => {
     expect(verificaFondazione(senzaContabile).mancanti.map((m) => m.chiave)).toContain('contabile')
     const respSenzaPatente: SocioFondazione[] = [{ ...sociFondazione[0], patenti: [] }, sociFondazione[1]]
     expect(verificaFondazione(respSenzaPatente).mancanti.map((m) => m.chiave)).toContain('responsabile')
+  })
+
+  it('si può fondare anche senza P.M.C.: basta P.M.T., P.A.S.V. o P.O.E. del Responsabile', () => {
+    for (const sigla of ['P.M.T.', 'P.A.S.V.', 'P.O.E.'] as const) {
+      const soci: SocioFondazione[] = [{ ...sociFondazione[0], livelloMestiere: 4, patenti: [sigla] }, sociFondazione[1]]
+      expect(verificaFondazione(soci).puoFondare, sigla).toBe(true)
+      const imp = creaImpresa({ nome: 'Bottega Test', settore: 'Osteria', bonusCompetenza: 0, soci })
+      expect(imp.soci[0].patenti.map((p) => p.sigla)).toEqual([sigla])
+      expect(requisitiSoddisfatti(requisitiLivello(imp, 1, 1))).toBe(true)
+    }
   })
 
   it('crea una Bottega Artigiana al Livello 1 con cassa 30 e 2 soci', () => {
@@ -141,6 +152,31 @@ describe('Chiusura mese', () => {
     imp.contratti = [{ id: 'c1', sigla: 'P.M.C.', socioId: imp.soci[0].id }]
     const voci = preparaVoci(imp, 4)
     expect(voci.entrate.map((v) => v.importo)).toEqual([50, 30, 20, 20])
+  })
+})
+
+describe('Cassa', () => {
+  it('il riepilogo somma cassa e Riserva e tiene la Tassa accantonata a parte', () => {
+    const imp = impresaFondata({ cassa: 120, riserva: 30, tassaAccantonata: 5 })
+    expect(riepilogoCassa(imp)).toEqual({ cassa: 120, riserva: 30, tassaAccantonata: 5, disponibile: 150 })
+  })
+
+  it('i movimenti di cassa vengono dalle chiusure e dallo storico, dal più recente', () => {
+    const imp = impresaBase({ meseFondazione: 1, meseCorrente: 1, cassa: 30 })
+    const chiusa = chiudiMese(imp, [{ voce: 'Vendite', importo: 100 }], []).impresa
+    const conPatente = rilasciaPatente(chiusa, chiusa.soci[0].id, 'P.M.T.').impresa
+    const movimenti = movimentiCassa(conPatente)
+    expect(movimenti.map((m) => m.mese)).toEqual([2, 1])
+    expect(movimenti[0].importo).toBe(-110)
+    expect(movimenti[1].importo).toBe(90)
+    expect(totaliMovimenti(movimenti)).toEqual({ entrate: 90, uscite: 110 })
+  })
+
+  it('una perdita coperta dalla cassa toglie dalla cassa solo la parte coperta', () => {
+    const imp = impresaBase({ meseFondazione: 1, meseCorrente: 4, cassa: 30, riserva: 0 })
+    const chiusa = chiudiMese(imp, [], [{ voce: 'Spese', importo: 50 }]).impresa
+    const movimenti = movimentiCassa(chiusa)
+    expect(movimenti[0].importo).toBe(-30)
   })
 })
 

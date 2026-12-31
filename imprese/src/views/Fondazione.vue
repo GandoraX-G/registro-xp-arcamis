@@ -135,8 +135,8 @@ async function conferma() {
     <div v-else-if="passo === 2">
       <h3>Soci</h3>
       <p class="piccolo muto">
-        Minimo {{ regolamento.fondazione.minSoci }} soci PG. Un socio è il <strong>Responsabile</strong> (con P.M.C.),
-        un socio è <strong>addetto alla contabilità</strong>.
+        Minimo {{ regolamento.fondazione.minSoci }} soci PG. Un socio è il <strong>Responsabile</strong> (con una patente
+        valida: P.M.C. base, oppure P.M.T., P.A.S.V. o P.O.E.), un socio è <strong>addetto alla contabilità</strong>.
       </p>
       <div class="soci-grid">
         <div v-for="(socio, indice) in soci" :key="indice" class="card">
@@ -174,7 +174,7 @@ async function conferma() {
               </span>
             </label>
           </div>
-          <small class="muto">{{ datiPatente('P.M.C.').permette }}</small>
+          <small class="muto">{{ datiPatente('P.M.C.').permette }} La P.M.C. è la patente base.</small>
         </div>
       </div>
       <button class="btn spazio-sopra" @click="aggiungiSocio">+ Aggiungi socio</button>
