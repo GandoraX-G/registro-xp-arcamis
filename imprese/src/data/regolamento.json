@@ -18,7 +18,8 @@
     "cassaIniziale": 30,
     "responsabile": {
       "ruolo": "responsabile",
-      "patente": "P.M.C."
+      "patenteBase": "P.M.C.",
+      "patenti": ["P.M.C.", "P.M.T.", "P.A.S.V.", "P.O.E."]
     },
     "contabile": {
       "ruolo": "contabile"
@@ -32,7 +33,7 @@
       "manutenzione": 15,
       "requisiti": {
         "minSoci": 2,
-        "patenteResponsabile": "P.M.C.",
+        "patenteResponsabile": ["P.M.C.", "P.M.T.", "P.A.S.V.", "P.O.E."],
         "contabile": true,
         "patenteSoci": [],
         "mastroConPatente": null,

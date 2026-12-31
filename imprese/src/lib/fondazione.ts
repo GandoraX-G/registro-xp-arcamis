@@ -43,10 +43,12 @@ export function verificaFondazione(soci: SocioFondazione[]): {
   })
 
   const responsabili = soci.filter((s) => s.ruolo === cfg.responsabile.ruolo)
-  const conPatente = responsabili.filter((s) => s.patenti.includes(cfg.responsabile.patente as Sigla))
+  // La P.M.C. è la patente base, ma per fondare basta una patente valida qualsiasi.
+  const patentiAmmesse = cfg.responsabile.patenti as Sigla[]
+  const conPatente = responsabili.filter((s) => s.patenti.some((p) => patentiAmmesse.includes(p)))
   requisiti.push({
     chiave: 'responsabile',
-    etichetta: `Un solo Responsabile con patente ${cfg.responsabile.patente}`,
+    etichetta: `Un solo Responsabile con patente valida (${patentiAmmesse.join(', ')})`,
     soddisfatto: responsabili.length === 1 && conPatente.length === 1,
     dettaglio:
       responsabili.length === 0
@@ -54,8 +56,8 @@ export function verificaFondazione(soci: SocioFondazione[]): {
         : responsabili.length > 1
           ? `${responsabili.length} Responsabili: deve essere uno solo`
           : conPatente.length === 1
-            ? 'Responsabile con P.M.C.'
-            : `Il Responsabile ${responsabili[0].nome} non ha la ${cfg.responsabile.patente}`,
+            ? `Responsabile con patente ${responsabili[0].patenti.filter((p) => patentiAmmesse.includes(p)).join(', ')}`
+            : `Il Responsabile ${responsabili[0].nome} non ha una patente valida (${patentiAmmesse.join(', ')})`,
   })
 
   const contabili = soci.filter((s) => s.ruolo === cfg.contabile.ruolo)

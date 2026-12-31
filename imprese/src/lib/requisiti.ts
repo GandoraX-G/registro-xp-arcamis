@@ -32,18 +32,21 @@ export function requisitiLivello(impresa: Impresa, livello: number, mese: number
   })
 
   if (req.patenteResponsabile) {
-    const sigla = req.patenteResponsabile as Sigla
+    const grezze = req.patenteResponsabile
+    const sigle = (Array.isArray(grezze) ? grezze : [grezze]) as Sigla[]
     const responsabili = impresa.soci.filter((s) => s.ruolo === 'responsabile')
-    const idonei = responsabili.filter((s) => patenteValidaDelSocio(s, sigla, mese))
+    const idoneo = (s: Impresa['soci'][number]) => sigle.some((sigla) => patenteValidaDelSocio(s, sigla, mese))
+    const idonei = responsabili.filter(idoneo)
+    const lista = sigle.join(', ')
     voci.push({
       chiave: 'responsabile',
-      etichetta: `Responsabile con patente ${sigla} valida`,
+      etichetta: sigle.length === 1 ? `Responsabile con patente ${lista} valida` : `Responsabile con una patente valida (${lista})`,
       soddisfatto: idonei.length > 0,
       dettaglio:
         responsabili.length === 0
           ? 'Nessun socio con ruolo Responsabile'
           : responsabili
-              .map((s) => `${s.nome}: ${patenteValidaDelSocio(s, sigla, mese) ? 'ok' : `patente ${sigla} mancante o scaduta`}`)
+              .map((s) => `${s.nome}: ${idoneo(s) ? 'ok' : `patente valida mancante o scaduta (${lista})`}`)
               .join(' · '),
     })
   }

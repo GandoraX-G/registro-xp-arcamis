@@ -6,6 +6,7 @@ import SchedaPanel from '../components/SchedaPanel.vue'
 import SociPanel from '../components/SociPanel.vue'
 import ContrattiPanel from '../components/ContrattiPanel.vue'
 import ChiusuraPanel from '../components/ChiusuraPanel.vue'
+import CassaPanel from '../components/CassaPanel.vue'
 import UpgradePanel from '../components/UpgradePanel.vue'
 import { datiLivello } from '../lib/requisiti'
 
@@ -29,6 +30,7 @@ const tabs = [
   { id: 'scheda', testo: 'Scheda' },
   { id: 'soci', testo: 'Soci e Licenze' },
   { id: 'contratti', testo: 'Contratti ed Entrate' },
+  { id: 'cassa', testo: 'Cassa' },
   { id: 'chiusura', testo: 'Chiusura mese' },
   { id: 'upgrade', testo: 'Upgrade' },
 ] as const
@@ -71,6 +73,7 @@ const tab = ref<(typeof tabs)[number]['id']>('scheda')
     <SchedaPanel v-if="impresa.stato !== 'attiva' || tab === 'scheda'" :impresa="impresa" />
     <SociPanel v-else-if="tab === 'soci'" :impresa="impresa" />
     <ContrattiPanel v-else-if="tab === 'contratti'" :impresa="impresa" />
+    <CassaPanel v-else-if="tab === 'cassa'" :impresa="impresa" />
     <ChiusuraPanel v-else-if="tab === 'chiusura'" :impresa="impresa" />
     <UpgradePanel v-else :impresa="impresa" />
   </template>
