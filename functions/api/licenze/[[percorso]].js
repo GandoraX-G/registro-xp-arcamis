@@ -997,9 +997,8 @@ function calcolaChiusura(impresa, mese, entrate, spese) {
     cassaDopo = arrotonda(impresa.cassa + utileNetto);
   } else if (base < 0) {
     perdita = arrotonda(-base);
-    const fabbisogno = arrotonda(Math.max(0, totaleSpese - fatturato));
-    const daCassa = arrotonda(Math.min(Math.max(impresa.cassa, 0), fabbisogno));
-    const restoCassa = arrotonda(fabbisogno - daCassa);
+    const daCassa = arrotonda(Math.min(Math.max(impresa.cassa, 0), perdita));
+    const restoCassa = arrotonda(perdita - daCassa);
     const daRiserva = arrotonda(Math.min(Math.max(impresa.riserva, 0), restoCassa));
     const daSoci = arrotonda(restoCassa - daRiserva);
     quotaSocio = nSoci > 0 ? arrotonda(daSoci / nSoci) : 0;

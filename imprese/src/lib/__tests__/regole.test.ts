@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { creaImpresa, verificaFondazione, costoFondazione, type SocioFondazione } from '../fondazione'
 import { calcolaChiusura, chiudiMese, preparaVoci } from '../chiusuraMese'
-import { calcolaBanco, materialiMassimi, ricaricoPerTiro, verificaBanco } from '../banco'
+import { calcolaBanco, guadagnoMassimo, materialiMassimi, ricaricoPerTiro, verificaBanco } from '../banco'
 import { votiNecessari, votoValido, rimuoviSocio, aggiungiSocio, parteCassaUscita } from '../soci'
 import { contrattoTest } from './aiuti'
 import { attivaContratto, contrattiMassimi, righeContratti, subentraContratto, totaliRendite } from '../contratti'
@@ -142,6 +142,17 @@ describe('Chiusura mese', () => {
     expect(r.riservaDopo).toBe(0)
   })
 
+  it('la perdita comprende la Tassa Camera: Fatturato 100, Spese 120, Tassa 1, perdita 21', () => {
+    const imp = impresaBase({ cassa: 10, riserva: 5, meseFondazione: 1, meseCorrente: 4 })
+    const r = calcolaChiusura(imp, 4, [{ voce: 'Vendite', importo: 100 }], [{ voce: 'Spese', importo: 120 }])
+    expect(r.tassaCamera).toBe(1)
+    expect(r.base).toBe(-21)
+    expect(r.perdita).toBe(21)
+    expect(r.copertura).toEqual({ cassa: 10, riserva: 5, soci: 6, quotaSocio: 3 })
+    expect(r.cassaDopo).toBe(0)
+    expect(r.riservaDopo).toBe(0)
+  })
+
   it('la Tassa accantonata si versa ogni trimestre (mesi 6, 9, ...)', () => {
     const imp = impresaBase({ meseFondazione: 1, meseCorrente: 4 })
     // mese 4: 5 di tassa accantonata, non versata
@@ -253,11 +264,13 @@ describe('Lavoro al Banco', () => {
     expect(ricaricoPerTiro(27).ricarico).toBe(0.4)
   })
 
-  it('materiali massimi per Livello: 50 / 150 / 300 / 750', () => {
+  it('materiali massimi e guadagno massimo per Livello: 50/150/300/750 e 20/60/120/300', () => {
     expect([1, 2, 3, 4].map(materialiMassimi)).toEqual([50, 150, 300, 750])
+    expect([1, 2, 3, 4].map(guadagnoMassimo)).toEqual([20, 60, 120, 300])
     const imp = impresaFondata()
     expect(calcolaBanco(imp, 1, 51, 17).ok).toBe(false)
     expect(calcolaBanco(imp, 1, 50, 17).ok).toBe(true)
+    expect(calcolaBanco(imp, 1, 50, 20).guadagno).toBe(20)
   })
 
   it('il Banco è vietato se la produzione è ferma o ci sono contratti attivi', () => {

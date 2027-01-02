@@ -3,7 +3,7 @@ import { computed, ref, watch } from 'vue'
 import type { Impresa, Voce } from '../lib/tipi'
 import { azioneImpresa, messaggioErrore } from '../store/stato'
 import { preparaVoci, calcolaChiusura, type RisultatoChiusura } from '../lib/chiusuraMese'
-import { calcolaBanco, materialiMassimi, verificaBanco } from '../lib/banco'
+import { calcolaBanco, guadagnoMassimo, materialiMassimi, verificaBanco } from '../lib/banco'
 import { formattaMo, formattaPercentuale, regolamento } from '../lib/util'
 
 const props = defineProps<{ impresa: Impresa }>()
@@ -49,6 +49,7 @@ const banco = computed(() =>
   calcolaBanco(props.impresa, mese.value, Number(materialiBanco.value) || 0, Number(tiroBanco.value) || 0),
 )
 const massimoMateriali = computed(() => materialiMassimi(props.impresa.livello))
+const massimoGuadagno = computed(() => guadagnoMassimo(props.impresa.livello))
 
 const entrateFinali = computed<Voce[]>(() => {
   const out = entrate.value.map((v) => ({ voce: v.voce || 'Entrata', importo: Number(v.importo) || 0 }))
@@ -123,7 +124,11 @@ const chiusureInverse = computed(() => [...props.impresa.chiusure].reverse())
     <p class="piccolo muto">
       È il modo per far guadagnare l'Impresa nei mesi senza contratti attivi. Un socio con patente valida usa il Downtime:
       {{ regolamento.banco.provePerMese }} prova di Carisma (Persuasione) al mese per Impresa. Materiali massimi al Livello
-      {{ impresa.livello }}: {{ formattaMo(massimoMateriali) }}. Ricarico: {{ testoRicarico }}.
+      {{ impresa.livello }}: {{ formattaMo(massimoMateriali) }} · guadagno massimo: {{ formattaMo(massimoGuadagno) }}.
+      Ricarico: {{ testoRicarico }}.
+    </p>
+    <p class="piccolo muto">
+      Il costo dei materiali va nelle Spese, l'incasso nel Fatturato. Il Banco sostituisce la Vendita diretta per quel mese.
     </p>
     <p v-if="!bancoInfo.consentito" class="piccolo muto">Non consentito: {{ bancoInfo.motivo }}</p>
     <template v-else>
@@ -162,7 +167,10 @@ const chiusureInverse = computed(() => [...props.impresa.chiusure].reverse())
       Non inserire denaro personale dei PG (per esempio fondi di emergenza guadagnati come avventurieri): non è fatturato
       dell'Impresa, non si paga la Tassa Camera e non si divide con i soci.
     </p>
-    <p class="piccolo muto">
+    <p v-if="usaBanco && banco.ok" class="avviso-box ok">
+      Hai scelto il Lavoro al Banco: aggiungi solo le altre entrate.
+    </p>
+    <p v-else class="piccolo muto">
       Le rendite dei contratti, degli orti, degli affitti e dei Dipendenti sono proposte in automatico. Aggiungi vendita diretta
       ({{ testoVenditaDiretta }} sul costo dei materiali) e le altre entrate dell'Impresa.
     </p>

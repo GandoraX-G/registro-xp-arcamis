@@ -7,6 +7,12 @@ export function materialiMassimi(livello: number): number {
   return m[String(livello)] ?? 0
 }
 
+/** Guadagno massimo mensile del Banco: materiali massimi del Livello con il ricarico più alto. */
+export function guadagnoMassimo(livello: number): number {
+  const ricaricoMassimo = Math.max(...regolamento.banco.regoleRicarico.map((f) => f.ricarico))
+  return arrotonda(materialiMassimi(livello) * ricaricoMassimo)
+}
+
 export interface Ricarico {
   ricarico: number
   etichetta: string

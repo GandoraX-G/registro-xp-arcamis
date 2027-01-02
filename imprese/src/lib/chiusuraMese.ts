@@ -138,11 +138,8 @@ export function calcolaChiusura(impresa: Impresa, mese: number, entrate: Voce[],
     cassaDopo = arrotonda(impresa.cassa + utileNetto)
   } else if (base < 0) {
     perdita = arrotonda(-base)
-    // La Tassa Camera è già accantonata a parte e non passa dalla cassa:
-    // la cassa copre solo il fabbisogno di cassa del mese (spese meno entrate).
-    const fabbisogno = arrotonda(Math.max(0, totaleSpese - fatturato))
-    const daCassa = arrotonda(Math.min(Math.max(impresa.cassa, 0), fabbisogno))
-    const restoCassa = arrotonda(fabbisogno - daCassa)
+    const daCassa = arrotonda(Math.min(Math.max(impresa.cassa, 0), perdita))
+    const restoCassa = arrotonda(perdita - daCassa)
     const daRiserva = arrotonda(Math.min(Math.max(impresa.riserva, 0), restoCassa))
     const daSoci = arrotonda(restoCassa - daRiserva)
     quotaSocio = nSoci > 0 ? arrotonda(daSoci / nSoci) : 0
