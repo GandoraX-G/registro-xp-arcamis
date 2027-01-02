@@ -18,7 +18,7 @@ export interface Ricarico {
   etichetta: string
 }
 
-/** Ricarico del Lavoro al Banco in base al totale della prova di Carisma (Persuasione). */
+/** Ricarico del Lavoro al Banco in base al totale del tiro di 1d20 + Bonus Competenza. */
 export function ricaricoPerTiro(tiro: number): Ricarico {
   const t = Math.floor(Number.isFinite(tiro) ? tiro : 0)
   for (const fascia of regolamento.banco.regoleRicarico) {
@@ -59,7 +59,7 @@ export interface EsitoBanco {
 }
 
 /**
- * Lavoro al Banco: materiali (costo, va nelle Spese) e tiro di Carisma (Persuasione).
+ * Lavoro al Banco: materiali (costo, va nelle Spese) e tiro di 1d20 + Bonus Competenza.
  * Fatturato = materiali + ricarico. Materiali massimi per Livello; il ricarico dipende dal tiro.
  */
 export function calcolaBanco(impresa: Impresa, mese: number, materialiInput: number, tiroInput: number): EsitoBanco {
