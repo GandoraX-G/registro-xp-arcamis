@@ -214,6 +214,8 @@
     "decimali": 2
   },
   "apprendisti": {
+    "massimo": 3,
+    "patenteRichiesta": "P.O.E.",
     "costoMensile": {
       "PNG": 8,
       "PG": 20
@@ -228,7 +230,7 @@
   "sanzioni": {
     "lieve": {
       "multa": 50,
-      "mesiRegolarizzazione": 1,
+      "giorniRegolarizzazione": 15,
       "descrizione": "Multa 50 Mo e regolarizzazione entro 15 giorni. Se non avviene, diventa Grave.",
       "esempi": [
         "Registro non aggiornato",

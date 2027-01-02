@@ -5,14 +5,14 @@ import { impresaAccessibile, parseImpresa, registraAzione, salvaImpresa } from '
 import { normalizzaImpresa } from '../lib/normalizza'
 import { correzioneMaster, eventoAnnullamento, impostaApprovazioneCamera, impostaProduzioneFerma, type CampoCorrezione } from '../lib/azioni'
 import { impostaPatentiMaster } from '../lib/licenze'
-import { assegnaSanzione, descrizioneGravita, regolarizzaSanzione, segnaMultaPagata } from '../lib/sanzioni'
+import { assegnaSanzione, descrizioneGravita, regolarizzaSanzione, segnaMultaPagata, trasformaSanzioneGrave } from '../lib/sanzioni'
 import type { Alleanza, Giocatore, Gravita, Impresa, JointVenture, Utente } from '../lib/tipi'
 import type { EsitoAzione } from '../lib/azioni'
 
 // Gli account sono quelli del Registro: gli amministratori sono i master,
 // gli altri (editor e visualizzatori) sono i giocatori.
 export async function elencoGiocatori(db: D1Database): Promise<Giocatore[]> {
-  return tutte<Giocatore>(db, "SELECT id, username FROM users WHERE active = 1 AND role <> 'admin' ORDER BY username")
+  return tutte<Giocatore>(db, 'SELECT id, username FROM users WHERE active = 1 ORDER BY username')
 }
 
 // --- Collegamenti giocatori ↔ soci ---
@@ -52,7 +52,6 @@ export async function impostaCollegamenti(db: D1Database, impresaId: string, cor
     const utente = await una<{ id: string; role: string; active: number }>(db, 'SELECT id, role, active FROM users WHERE id = ?', utenteId)
     if (!utente) throw new HttpErrore(400, 'Utente non trovato')
     if (!utente.active) throw new HttpErrore(400, "L'utente è disattivato")
-    if (utente.role === 'admin') throw new HttpErrore(400, 'Un amministratore non si collega a un socio: il master vede già tutte le Imprese')
     if (vistiUtenti.has(utenteId)) throw new HttpErrore(400, 'Un giocatore può avere un solo socio per Impresa')
     if (vistiSoci.has(socioId)) throw new HttpErrore(400, 'Un socio può avere un solo giocatore')
     vistiUtenti.add(utenteId)
@@ -100,6 +99,12 @@ export async function masterSanzione(db: D1Database, master: Utente, impresaId: 
 
 export async function masterRegolarizza(db: D1Database, master: Utente, impresaId: string, sanzioneId: string): Promise<RispostaAzioneMaster> {
   return applicaMaster(db, master, impresaId, 'master:regolarizzaSanzione', (impresa) => regolarizzaSanzione(impresa, sanzioneId))
+}
+
+export async function masterSanzioneGrave(db: D1Database, master: Utente, impresaId: string, sanzioneId: string): Promise<RispostaAzioneMaster> {
+  return applicaMaster(db, master, impresaId, 'master:trasformaSanzioneGrave', (impresa) =>
+    trasformaSanzioneGrave(impresa, sanzioneId),
+  )
 }
 
 export async function masterMulta(db: D1Database, master: Utente, impresaId: string, sanzioneId: string): Promise<RispostaAzioneMaster> {
@@ -279,7 +284,7 @@ export async function importaBackup(db: D1Database, master: Utente, grezzo: unkn
       const username = typeof voce.username === 'string' ? voce.username.toLowerCase() : ''
       const socioId = typeof voce.socioId === 'string' ? voce.socioId : ''
       const u = perUsername.get(username)
-      if (!u || u.role === 'admin' || !u.active || !soci.has(socioId) || vistiSoci.has(socioId)) continue
+      if (!u || !u.active || !soci.has(socioId) || vistiSoci.has(socioId)) continue
       vistiSoci.add(socioId)
       collegamentiDaInserire.push({ impresaId: imp.id, utenteId: u.id, socioId })
     }

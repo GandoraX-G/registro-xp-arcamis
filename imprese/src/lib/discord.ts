@@ -3,7 +3,7 @@ import { datiLivello } from './requisiti'
 import { righeContratti, contrattiMassimi } from './contratti'
 import { scadenzePatenti } from './licenze'
 import { sanzioniAperte, etichettaGravita, sospensioneGraveAttiva, segnalatoAllaCamera } from './sanzioni'
-import { prossimaManutenzione } from './scadenze'
+import { importoManutenzione, prossimaManutenzione } from './scadenze'
 import type { Impresa } from './tipi'
 
 const RUOLO: Record<string, string> = {
@@ -80,14 +80,20 @@ export function riepilogoDiscord(impresa: Impresa): string {
 
   out.push('### ⏳ Scadenze')
   const man = prossimaManutenzione(impresa)
-  if (man) out.push(`- Manutenzione: ${formattaMo(man.importo)} entro il mese ${man.meseScadenza}${man.meseScadenza <= mese ? ' ⚠️ SCADUTA' : ''}`)
+  if (man) out.push(`- Manutenzione: ${formattaMo(importoManutenzione(impresa))} entro il mese ${man.meseScadenza}${man.meseScadenza <= mese ? ' ⚠️ SCADUTA' : ''}`)
   const pat = scadenzePatenti(impresa, mese).filter((s) => s.scaduta || s.inAvviso)
   for (const s of pat) {
     out.push(`- Patente ${s.patente.sigla} di ${s.socio.nome}: ${s.scaduta ? '⚠️ scaduta' : `scade tra ${s.mesiRimanenti} mesi (mese ${s.patente.scadenzaMese})`}`)
   }
   const aperte = sanzioniAperte(impresa)
   for (const s of aperte) {
-    out.push(`- ⚖️ Sanzione ${etichettaGravita(s.gravita)}: ${s.descrizione}${s.regolarizzata ? ' (regolarizzata)' : ' (da regolarizzare)'}`)
+    const termine =
+      s.gravita === 'lieve' && !s.regolarizzata
+        ? ` (da regolarizzare entro ${regolamento.sanzioni.lieve.giorniRegolarizzazione} giorni)`
+        : s.regolarizzata
+          ? ' (regolarizzata)'
+          : ' (da regolarizzare)'
+    out.push(`- ⚖️ Sanzione ${etichettaGravita(s.gravita)}: ${s.descrizione}${termine}`)
   }
   out.push('')
 

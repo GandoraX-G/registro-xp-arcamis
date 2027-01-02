@@ -16,8 +16,8 @@ import {
   costoPatente,
   impostaPatentiMaster,
 } from '../licenze'
-import { impostaOrto } from '../azioni'
-import { assegnaSanzione, sospensioneGraveAttiva, segnalatoAllaCamera, regolarizzaSanzione } from '../sanzioni'
+import { aggiungiApprendista, impostaOrto } from '../azioni'
+import { assegnaSanzione, sospensioneGraveAttiva, segnalatoAllaCamera, regolarizzaSanzione, trasformaSanzioneGrave } from '../sanzioni'
 import { creaAlleanza, creaJointVenture, ripartoJointVenture, erroriAlleanza, costoAlleanza } from '../alleanze'
 import { riepilogoDiscord } from '../discord'
 import type { Impresa, Sigla } from '../tipi'
@@ -339,6 +339,9 @@ describe('Requisiti, licenze e upgrade', () => {
     const salita = eseguiUpgrade(imp)
     expect(salita.impresa.livello).toBe(2)
     expect(salita.impresa.cassa).toBe(arrotonda(imp.cassa - 650))
+    const scadenza = salita.impresa.scadenze.find((s) => s.tipo === 'manutenzione' && !s.pagata)
+    const voci = preparaVoci(salita.impresa, scadenza!.meseScadenza)
+    expect(voci.spese.find((v) => v.riferimento?.tipo === 'manutenzione')?.importo).toBe(50)
   })
 
   it('il Livello 4 richiede 5 soci, un Mastro Artigiano con P.O.E. e approvazione della Camera', () => {
@@ -356,6 +359,15 @@ describe('Requisiti, licenze e upgrade', () => {
   it('la P.O.E. richiede un mestiere di livello 4+', () => {
     const imp = impresaFondata()
     expect(() => rilasciaPatente(imp, imp.soci[0].id, 'P.O.E.')).toThrow()
+  })
+
+  it('gli apprendisti richiedono una P.O.E. valida e sono al massimo 3', () => {
+    let imp = impresaBase()
+    expect(() => aggiungiApprendista(imp, 'PNG')).toThrow('P.O.E.')
+    imp = impostaPatentiMaster(imp, imp.soci[0].id, ['P.M.C.', 'P.O.E.']).impresa
+    for (let i = 0; i < 3; i++) imp = aggiungiApprendista(imp, 'PNG').impresa
+    expect(imp.apprendisti).toHaveLength(3)
+    expect(() => aggiungiApprendista(imp, 'PG')).toThrow('Massimo 3 apprendisti')
   })
 
   it('una patente vale 36 mesi, poi scade e il socio non può esercitare', () => {
@@ -464,21 +476,28 @@ describe('Contratti', () => {
 })
 
 describe('Sanzioni', () => {
-  it('sanzione Lieve: multa 50, e se non regolarizzata entro la chiusura del mese successivo diventa Grave', () => {
+  it('sanzione Lieve: multa 50, 15 giorni per regolarizzare e poi il master la trasforma in Grave', () => {
     const imp = impresaFondata({ meseFondazione: 1, meseCorrente: 4 })
-    const sanzionata = assegnaSanzione(imp, 'lieve', 'Registro non aggiornato').impresa
-    expect(sanzionata.sanzioni[0].scadenzaMese).toBe(5)
+    const esito = assegnaSanzione(imp, 'lieve', 'Registro non aggiornato')
+    expect(esito.avvisi[0]).toContain('15 giorni')
+    const sanzionata = esito.impresa
     const voci = preparaVoci(sanzionata, 4)
     expect(voci.spese.find((v) => v.riferimento?.tipo === 'sanzione')?.importo).toBe(50)
-    // chiusura del mese 4: la lieve non diventa grave
+    // La chiusura del mese non trasforma da sola la sanzione: servono i 15 giorni.
     const c4 = chiudiMese(sanzionata, [{ voce: 'Vendite', importo: 200 }], [])
     expect(c4.impresa.sanzioni[0].gravita).toBe('lieve')
     expect(c4.impresa.sanzioni[0].multaPagata).toBe(false)
-    // chiusura del mese 5 senza regolarizzare: diventa Grave
     const c5 = chiudiMese(c4.impresa, [{ voce: 'Vendite', importo: 200 }], [])
-    expect(c5.impresa.sanzioni[0].gravita).toBe('grave')
-    expect(c5.impresa.sanzioni[0].multaPagata).toBe(false)
-    expect(c5.risultato.avvisi.some((a) => a.includes('GRAVE'))).toBe(true)
+    expect(c5.impresa.sanzioni[0].gravita).toBe('lieve')
+    // Passati i 15 giorni, il master la trasforma in Grave.
+    const grave = trasformaSanzioneGrave(c5.impresa, c5.impresa.sanzioni[0].id)
+    expect(grave.impresa.sanzioni[0].gravita).toBe('grave')
+    expect(grave.impresa.sanzioni[0].multaPagata).toBe(false)
+    expect(sospensioneGraveAttiva(grave.impresa, grave.impresa.meseCorrente)).toBe(true)
+    expect(grave.avvisi.some((a) => a.includes('GRAVE'))).toBe(true)
+    // Una sanzione già regolarizzata non si trasforma.
+    const reg = regolarizzaSanzione(sanzionata, sanzionata.sanzioni[0].id).impresa
+    expect(() => trasformaSanzioneGrave(reg, reg.sanzioni[0].id)).toThrow()
   })
 
   it('sanzione Grave: multa 200, contratti e affitti fermi per 3 mesi, soci segnalati alla Camera', () => {

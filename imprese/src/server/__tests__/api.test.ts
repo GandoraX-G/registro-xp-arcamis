@@ -209,6 +209,7 @@ describe('Accesso alle Imprese', () => {
       ['PUT', `/master/imprese/${impresa.id}/giocatori`, { collegamenti: [] }],
       ['POST', `/master/imprese/${impresa.id}/sanzioni`, { gravita: 'lieve', descrizione: 'prova' }],
       ['POST', `/master/imprese/${impresa.id}/sanzioni/x/regolarizza`],
+      ['POST', `/master/imprese/${impresa.id}/sanzioni/x/grave`],
       ['POST', `/master/imprese/${impresa.id}/sanzioni/x/multa`],
       ['PATCH', `/master/imprese/${impresa.id}/impostazioni`, { approvazioneCamera: true, noteMaster: 'x' }],
       ['POST', `/master/imprese/${impresa.id}/correzioni`, { campo: 'cassa', delta: 1000, motivo: 'x' }],
@@ -311,6 +312,36 @@ describe('Azioni di gioco tramite API', () => {
     expect(annulla.dati.impresa.soci[0].patenti.find((p: { sigla: string }) => p.sigla === 'P.M.C.').scadenzaMese).toBe(37)
   })
 
+  it('apprendisti: il server richiede la P.O.E. e blocca oltre 3', async () => {
+    const impresa = await fonda(cookieEditor)
+    const senzaPoe = await chiama('POST', `/imprese/${impresa.id}/azioni`, {
+      cookie: cookieEditor,
+      corpo: { tipo: 'aggiungiApprendista', dati: { tipo: 'PNG' } },
+    })
+    expect(senzaPoe.stato).toBe(400)
+    expect(senzaPoe.dati.errore).toContain('P.O.E.')
+
+    const patente = await chiama('PUT', `/master/imprese/${impresa.id}/patenti`, {
+      cookie: cookieAdmin,
+      corpo: { socioId: impresa.soci[0].id, patenti: ['P.M.C.', 'P.O.E.'] },
+    })
+    expect(patente.stato).toBe(200)
+    for (let i = 1; i <= 3; i++) {
+      const r = await chiama('POST', `/imprese/${impresa.id}/azioni`, {
+        cookie: cookieEditor,
+        corpo: { tipo: 'aggiungiApprendista', dati: { tipo: i === 3 ? 'PG' : 'PNG' } },
+      })
+      expect(r.stato).toBe(200)
+      expect(r.dati.impresa.apprendisti).toHaveLength(i)
+    }
+    const quarto = await chiama('POST', `/imprese/${impresa.id}/azioni`, {
+      cookie: cookieEditor,
+      corpo: { tipo: 'aggiungiApprendista', dati: { tipo: 'PNG' } },
+    })
+    expect(quarto.stato).toBe(400)
+    expect(quarto.dati.errore).toContain('Massimo 3 apprendisti')
+  })
+
   it("chiusura mese: il master può annullare solo l'ultima e lo stato torna com'era", async () => {
     const impresa = await fonda(cookieEditor)
     const chiusura = await chiama('POST', `/imprese/${impresa.id}/azioni`, {
@@ -345,11 +376,11 @@ describe('Azioni di gioco tramite API', () => {
 })
 
 describe('Funzioni del master', () => {
-  it('elenco giocatori: solo account attivi non amministratori del Registro', async () => {
+  it('elenco account: tutti gli account attivi, anche amministratori', async () => {
     const r = await chiama('GET', '/master/giocatori', { cookie: cookieAdmin })
     expect(r.stato).toBe(200)
     const nomi = r.dati.giocatori.map((g: { username: string }) => g.username)
-    expect(nomi).toEqual(['giocatore1', 'giocatore2', 'giocatore3', 'player1'])
+    expect(nomi).toEqual(['Admin', 'giocatore1', 'giocatore2', 'giocatore3', 'player1'])
   })
 
   it('il master vede tutte le Imprese e collega/sgancia i giocatori ai soci', async () => {
@@ -384,12 +415,20 @@ describe('Funzioni del master', () => {
     })
     expect(doppio.stato).toBe(400)
 
-    // Un amministratore non si collega a un socio: 400.
+    // Anche un amministratore si può collegare a un socio.
     const adminCollegato = await chiama('PUT', `/master/imprese/${impresa.id}/giocatori`, {
       cookie: cookieAdmin,
-      corpo: { collegamenti: [{ utenteId: 'us_Admin', socioId: impresa.soci[1].id }] },
+      corpo: {
+        collegamenti: [
+          { utenteId: idEditor, socioId: impresa.soci[0].id },
+          { utenteId: 'us_Admin', socioId: impresa.soci[1].id },
+        ],
+      },
     })
-    expect(adminCollegato.stato).toBe(400)
+    expect(adminCollegato.stato).toBe(200)
+    expect(
+      adminCollegato.dati.collegamenti.some((c: { username: string; socioId: string }) => c.username === 'Admin' && c.socioId === impresa.soci[1].id),
+    ).toBe(true)
 
     // Toglie giocatore2: non vede più l'Impresa.
     const senza = await chiama('PUT', `/master/imprese/${impresa.id}/giocatori`, {
@@ -418,6 +457,15 @@ describe('Funzioni del master', () => {
       cookie: cookieAdmin,
     })
     expect(regolarizza.dati.impresa.sanzioni[0].regolarizzata).toBe(true)
+
+    const nuovaLieve = await chiama('POST', `/master/imprese/${impresa.id}/sanzioni`, {
+      cookie: cookieAdmin,
+      corpo: { gravita: 'lieve', descrizione: 'Manutenzione non pagata' },
+    })
+    const nuovaId = nuovaLieve.dati.impresa.sanzioni[1].id as string
+    const grave = await chiama('POST', `/master/imprese/${impresa.id}/sanzioni/${nuovaId}/grave`, { cookie: cookieAdmin })
+    expect(grave.stato).toBe(200)
+    expect(grave.dati.impresa.sanzioni[1].gravita).toBe('grave')
 
     const impostazioni = await chiama('PATCH', `/master/imprese/${impresa.id}/impostazioni`, {
       cookie: cookieAdmin,

@@ -17,6 +17,7 @@ import {
   masterPatenti,
   masterRegolarizza,
   masterSanzione,
+  masterSanzioneGrave,
 } from './master'
 import { creaAlleanza, creaJointVenture, erroriAlleanza } from '../lib/alleanze'
 import { creaImpresa, type SocioFondazione } from '../lib/fondazione'
@@ -96,6 +97,9 @@ async function instradaMaster(request: Request, db: D1Database, utente: Utente, 
     }
     if (p.length === 5 && p[2] === 'sanzioni' && p[4] === 'regolarizza' && metodo === 'POST') {
       return rispostaJson(await masterRegolarizza(db, utente, id, p[3]))
+    }
+    if (p.length === 5 && p[2] === 'sanzioni' && p[4] === 'grave' && metodo === 'POST') {
+      return rispostaJson(await masterSanzioneGrave(db, utente, id, p[3]))
     }
     if (p.length === 5 && p[2] === 'sanzioni' && p[4] === 'multa' && metodo === 'POST') {
       return rispostaJson(await masterMulta(db, utente, id, p[3]))

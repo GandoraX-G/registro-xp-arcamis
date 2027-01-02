@@ -210,7 +210,7 @@ export function chiudiMese(
       if (sc && !sc.pagata) {
         sc.pagata = true
         const prossima = sc.meseScadenza + regolamento.tempo.manutenzioneMesi
-        copia.scadenze.push(nuovaScadenzaManutenzione(copia.livello, prossima))
+        copia.scadenze.push(nuovaScadenzaManutenzione(prossima))
         copia.storico.push({
           id: nuovoId('ev'),
           mese,
@@ -228,19 +228,6 @@ export function chiudiMese(
       tipo: 'chiusura',
       testo: `Versamento trimestrale Tassa Camera: ${risultato.tassaVersata} ${regolamento.valuta}`,
     })
-  }
-
-  // Sanzioni Lievi non regolarizzate entro la chiusura del mese successivo: diventano Gravi
-  for (const s of copia.sanzioni) {
-    if (s.gravita === 'lieve' && !s.regolarizzata && s.scadenzaMese !== null && s.scadenzaMese <= mese) {
-      s.gravita = 'grave'
-      s.scadenzaMese = null
-      s.meseInizioSospensione = mese + 1
-      s.multaPagata = false
-      const testo = `Sanzione Lieve non regolarizzata (${s.descrizione}): diventa GRAVE. Multa ${regolamento.sanzioni.grave.multa} ${regolamento.valuta}, contratti e affitti fermi da ${regolamento.sanzioni.grave.sospensioneMesi} mesi. Soci segnalati alla Camera`
-      avvisi.push(testo)
-      copia.storico.push({ id: nuovoId('ev'), mese, tipo: 'sanzione', testo })
-    }
   }
 
   // Manutenzioni scadute e non pagate: segnalazione al master (infrazione Lieve)

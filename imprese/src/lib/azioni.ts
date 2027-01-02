@@ -3,6 +3,7 @@ import { annullaRinnovoPatente, rilasciaPatente, rinnovaPatente, siglePatenti } 
 import { aggiungiSocio, cambiaRuolo, rimuoviSocio } from './soci'
 import { attivaContratto, chiudiContratto, subentraContratto } from './contratti'
 import { eseguiUpgrade } from './requisiti'
+import { apprendistiMassimi, patenteApprendisti, puoFormareApprendisti } from './apprendisti'
 import { chiudiMese, type RisultatoChiusura } from './chiusuraMese'
 import type { Impresa, Ruolo, Sigla, TipoApprendista } from './tipi'
 
@@ -189,6 +190,12 @@ export function rimuoviDipendente(impresaIn: Impresa): EsitoAzione {
 export function aggiungiApprendista(impresaIn: Impresa, tipo: TipoApprendista): EsitoAzione {
   controllaAttiva(impresaIn)
   if (tipo !== 'PNG' && tipo !== 'PG') throw new Error('Tipo di apprendista non valido')
+  if (!puoFormareApprendisti(impresaIn)) {
+    throw new Error(`Per formare apprendisti serve un socio con patente ${patenteApprendisti()} valida`)
+  }
+  if (impresaIn.apprendisti.length >= apprendistiMassimi()) {
+    throw new Error(`Massimo ${apprendistiMassimi()} apprendisti`)
+  }
   const impresa = svuotaDati(impresaIn)
   impresa.apprendisti.push({ id: nuovoId('ap'), tipo })
   impresa.storico.push({

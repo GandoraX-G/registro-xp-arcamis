@@ -57,8 +57,6 @@ export interface Sanzione {
   descrizione: string
   mese: number
   regolarizzata: boolean
-  /** Mese entro cui regolarizzare (solo Lieve): coincide con la chiusura del mese successivo. */
-  scadenzaMese: number | null
   /** Primo mese di sospensione (solo Grave): contratti e affitti fermi. */
   meseInizioSospensione: number | null
   multaPagata: boolean
@@ -68,7 +66,6 @@ export interface Scadenza {
   id: string
   tipo: 'manutenzione'
   meseScadenza: number
-  importo: number
   pagata: boolean
 }
 

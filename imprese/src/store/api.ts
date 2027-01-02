@@ -116,6 +116,12 @@ export const api = {
       `${BASE}/master/imprese/${encodeURIComponent(impresaId)}/sanzioni/${encodeURIComponent(sanzioneId)}/regolarizza`,
       {},
     ),
+  sanzioneGrave: (impresaId: string, sanzioneId: string) =>
+    richiesta<RispostaAzione>(
+      'POST',
+      `${BASE}/master/imprese/${encodeURIComponent(impresaId)}/sanzioni/${encodeURIComponent(sanzioneId)}/grave`,
+      {},
+    ),
   multa: (impresaId: string, sanzioneId: string) =>
     richiesta<RispostaAzione>(
       'POST',

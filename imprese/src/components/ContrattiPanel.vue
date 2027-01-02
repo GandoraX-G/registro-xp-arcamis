@@ -5,6 +5,7 @@ import { azioneImpresa, messaggioErrore } from '../store/stato'
 import { contrattiMassimi, datiContratto, righeContratti } from '../lib/contratti'
 import { patenteValidaDelSocio, siglePatenti } from '../lib/licenze'
 import { formattaMo, normalizzaOrti, regolamento } from '../lib/util'
+import { apprendistiMassimi, patenteApprendisti, puoFormareApprendisti } from '../lib/apprendisti'
 
 const props = defineProps<{ impresa: Impresa }>()
 
@@ -131,7 +132,14 @@ function rimuoviDipendente() {
 }
 
 // Apprendisti
+const apprendistiMax = apprendistiMassimi()
+const puoFormareApprendistiOra = computed(() => puoFormareApprendisti(props.impresa, mese.value))
+const puoAggiungereApprendista = computed(
+  () => puoFormareApprendistiOra.value && props.impresa.apprendisti.length < apprendistiMax,
+)
+
 function aggiungiApprendista(tipo: TipoApprendista) {
+  if (!puoAggiungereApprendista.value) return
   esegui('aggiungiApprendista', { tipo }, `Apprendista ${tipo} aggiunto.`)
 }
 
@@ -276,15 +284,23 @@ const pgCount = computed(() => props.impresa.apprendisti.filter((a) => a.tipo ==
     <h3>Apprendisti</h3>
     <p class="piccolo muto">
       Spesa mensile: {{ formattaMo(regolamento.apprendisti.costoMensile.PNG) }} per un PNG, {{ formattaMo(regolamento.apprendisti.costoMensile.PG) }} per un PG.
-      {{ regolamento.apprendisti.nota }}.
+      {{ regolamento.apprendisti.nota }}. Servono un socio con patente {{ patenteApprendisti() }} valida e al massimo
+      {{ apprendistiMax }} apprendisti in totale.
     </p>
     <div class="riga">
       <span class="quantita">PNG: {{ pngCount }}</span>
       <span class="quantita">PG: {{ pgCount }}</span>
+      <span class="quantita">Totale: {{ impresa.apprendisti.length }} / {{ apprendistiMax }}</span>
     </div>
+    <p v-if="!puoFormareApprendistiOra" class="piccolo muto">
+      Per aggiungere apprendisti serve un socio con patente {{ patenteApprendisti() }} valida.
+    </p>
+    <p v-else-if="impresa.apprendisti.length >= apprendistiMax" class="piccolo muto">
+      Limite di {{ apprendistiMax }} apprendisti raggiunto.
+    </p>
     <div class="riga spazio-sopra">
-      <button class="btn piccolo" @click="aggiungiApprendista('PNG')">+ Apprendista PNG</button>
-      <button class="btn piccolo" @click="aggiungiApprendista('PG')">+ Apprendista PG</button>
+      <button class="btn piccolo" :disabled="!puoAggiungereApprendista" @click="aggiungiApprendista('PNG')">+ Apprendista PNG</button>
+      <button class="btn piccolo" :disabled="!puoAggiungereApprendista" @click="aggiungiApprendista('PG')">+ Apprendista PG</button>
     </div>
     <ul v-if="impresa.apprendisti.length" class="lista-pulita spazio-sopra">
       <li v-for="a in impresa.apprendisti" :key="a.id" class="riga spuntata">

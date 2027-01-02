@@ -146,7 +146,7 @@ export function creaImpresa(input: InputNuovaImpresa): Impresa {
     approvazioneCamera: false,
     produzioneFerma: false,
     sanzioni: [],
-    scadenze: [nuovaScadenzaManutenzione(1, 1 + regolamento.tempo.manutenzioneMesi)],
+    scadenze: [nuovaScadenzaManutenzione(1 + regolamento.tempo.manutenzioneMesi)],
     chiusure: [],
     storico: [
       {

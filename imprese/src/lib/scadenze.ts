@@ -18,13 +18,12 @@ export function prossimaManutenzione(impresa: Impresa): Scadenza | null {
   return aperte[0] ?? null
 }
 
-/** La manutenzione scade ogni 36 mesi di gioco dalla fondazione, con l'importo del Livello attuale. */
-export function nuovaScadenzaManutenzione(livello: number, meseScadenza: number): Scadenza {
+/** La manutenzione scade ogni 36 mesi di gioco dalla fondazione; l'importo segue il Livello attuale. */
+export function nuovaScadenzaManutenzione(meseScadenza: number): Scadenza {
   return {
     id: nuovoId('sc'),
     tipo: 'manutenzione',
     meseScadenza,
-    importo: datiLivello(livello).manutenzione,
     pagata: false,
   }
 }

@@ -3,7 +3,7 @@ let me=null,players=[],entries=[],adventures=[],users=[],archivedPlayers=[],audi
 const $=s=>document.querySelector(s),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=n=>new Intl.NumberFormat('it-IT').format(Number(n)||0),isAdmin=()=>me?.role==='admin',canEdit=()=>['admin','editor'].includes(me?.role);
 const roleNames={admin:'Amministratore',editor:'Editor',viewer:'Visualizzatore',player:'Player · solo Imprese'},localISO=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')},todayISO=localISO;
-const PROTECTED_USERNAME='arcamis-admin';
+const PROTECTED_USERNAME='gandora';
 const XP_LEVELS=[0,300,900,2700,6500,14000,23000,34000,48000,64000,85000,100000,120000,140000,165000,195000,225000,265000,305000,355000];
 function levelInfo(xp){let total=Math.max(0,Number(xp)||0),level=1;for(let i=0;i<XP_LEVELS.length;i++)if(total>=XP_LEVELS[i])level=i+1;if(level>=XP_LEVELS.length)return {level:XP_LEVELS.length,current:XP_LEVELS[XP_LEVELS.length-1],next:null,remaining:0,pct:100,maxed:true};const current=XP_LEVELS[level-1],next=XP_LEVELS[level],remaining=next-total,pct=Math.max(0,Math.min(100,Math.round((total-current)/(next-current)*100)));return {level,current,next,remaining,pct,maxed:false}}
 async function api(path,opts={}){let r;try{r=await fetch('/api/'+path,{...opts,headers:{'content-type':'application/json',...(opts.headers||{})},credentials:'same-origin'})}catch{const e=new Error('Connessione assente. Controlla la rete e riprova.');e.status=0;throw e}let d=await r.json().catch(()=>({}));if(!r.ok){const e=new Error(d.error||'Richiesta non riuscita.');e.status=r.status;e.data=d;throw e}return d}

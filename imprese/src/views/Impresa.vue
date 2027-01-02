@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { api } from '../store/api'
 import { aggiornaImpresa, messaggioErrore, trovaImpresa } from '../store/stato'
 import SchedaPanel from '../components/SchedaPanel.vue'
@@ -7,6 +7,7 @@ import SociPanel from '../components/SociPanel.vue'
 import ContrattiPanel from '../components/ContrattiPanel.vue'
 import ChiusuraPanel from '../components/ChiusuraPanel.vue'
 import CassaPanel from '../components/CassaPanel.vue'
+import RegistroPanel from '../components/RegistroPanel.vue'
 import UpgradePanel from '../components/UpgradePanel.vue'
 import { datiLivello } from '../lib/requisiti'
 
@@ -26,16 +27,28 @@ onMounted(async () => {
   }
 })
 
+// Se l'Impresa viene sciolta mentre si è su un'altra scheda, torna alla Scheda.
+watch(
+  () => impresa.value?.stato,
+  (stato) => {
+    if (stato === 'sciolta' && tab.value !== 'scheda' && tab.value !== 'registro') tab.value = 'scheda'
+  },
+)
+
 const tabs = [
   { id: 'scheda', testo: 'Scheda' },
   { id: 'soci', testo: 'Soci e Licenze' },
   { id: 'contratti', testo: 'Contratti ed Entrate' },
   { id: 'cassa', testo: 'Cassa' },
+  { id: 'registro', testo: 'Registro Entrate/Uscite' },
   { id: 'chiusura', testo: 'Chiusura mese' },
   { id: 'upgrade', testo: 'Upgrade' },
 ] as const
 
 const tab = ref<(typeof tabs)[number]['id']>('scheda')
+const tabsVisibili = computed(() =>
+  impresa.value?.stato === 'attiva' ? tabs : tabs.filter((t) => t.id === 'scheda' || t.id === 'registro'),
+)
 </script>
 
 <template>
@@ -66,11 +79,12 @@ const tab = ref<(typeof tabs)[number]['id']>('scheda')
     <div v-if="impresa.stato === 'sciolta'" class="avviso-box errore">
       Impresa sciolta: i dati sono in sola lettura.
     </div>
-    <nav v-if="impresa.stato === 'attiva'" class="tabs sottotabs">
-      <button v-for="t in tabs" :key="t.id" :class="{ active: tab === t.id }" @click="tab = t.id">{{ t.testo }}</button>
+    <nav class="tabs sottotabs">
+      <button v-for="t in tabsVisibili" :key="t.id" :class="{ active: tab === t.id }" @click="tab = t.id">{{ t.testo }}</button>
     </nav>
 
-    <SchedaPanel v-if="impresa.stato !== 'attiva' || tab === 'scheda'" :impresa="impresa" />
+    <RegistroPanel v-if="tab === 'registro'" :impresa="impresa" />
+    <SchedaPanel v-else-if="impresa.stato !== 'attiva' || tab === 'scheda'" :impresa="impresa" />
     <SociPanel v-else-if="tab === 'soci'" :impresa="impresa" />
     <ContrattiPanel v-else-if="tab === 'contratti'" :impresa="impresa" />
     <CassaPanel v-else-if="tab === 'cassa'" :impresa="impresa" />

@@ -550,6 +550,11 @@ input[type='radio'] {
   color: var(--muted);
 }
 
+.tabella tr.totale td {
+  border-top: 2px solid var(--line);
+  border-bottom: none;
+}
+
 .voci-modifica td:first-child {
   width: 99%;
 }

@@ -8,7 +8,7 @@ Registro web privato della campagna, pubblicato su Cloudflare Pages e salvato in
 
 ## Ruoli
 
-- **Amministratore:** accesso completo; crea account, modifica i ruoli, cambia il nome utente (3–30 caratteri: lettere minuscole, numeri, punto, trattino o trattino basso), elimina le credenziali di editor e visualizzatori, importa/esporta dati, gestisce collegamenti Google Fogli, backup e ripristino, ripristina i PG archiviati. L’account `arcamis-admin` è protetto: per eliminarlo, declassarlo o disattivarlo serve il secret `ADMIN_DELETE_SECRET`.
+- **Amministratore:** accesso completo; crea account, modifica i ruoli, cambia il nome utente (3–30 caratteri: lettere minuscole, numeri, punto, trattino o trattino basso), elimina le credenziali di editor e visualizzatori, importa/esporta dati, gestisce collegamenti Google Fogli, backup e ripristino, ripristina i PG archiviati. L’account `gandora` è protetto: per eliminarlo, declassarlo o disattivarlo serve il secret `ADMIN_DELETE_SECRET`.
 - **Editor:** consulta tutto e può aggiungere o modificare PG, registrare/correggere/togliere XP (anche con voci negative), eliminare sessioni, scrivere il diario, gestire calendario, ispirazioni e oggetti, archiviare personaggi.
 - **Visualizzatore:** consulta tutti i PG, il registro, le schede, i diari, il calendario e le presenze senza poter cambiare dati.
 - **Player:** può usare solo Imprese & Licenze. Al login viene portato direttamente su `/imprese/`; le API del Registro rispondono 403. Gli account Player si creano e si gestiscono come gli altri dalla sezione Admin.
@@ -40,9 +40,9 @@ La registrazione è disattivata. Solo un amministratore può creare credenziali,
 La sezione **Imprese & Licenze di Arcamis** (gestione delle Imprese dei giocatori, chiusura mese, sanzioni, alleanze e Joint Venture) vive nello stesso sito, alla pagina https://arcamis-register.pages.dev/imprese/ , ed è raggiungibile dal collegamento «Imprese» nella navigazione del Registro.
 
 - **Un solo accesso:** si entra dal Registro. Imprese & Licenze legge la sessione già aperta (stesso cookie `__Host-arcamis_session`, stesse tabelle `users` e `sessions`); dalla sua schermata «Accesso richiesto» si torna alla pagina principale per fare login.
-- **Ruoli:** gli account con ruolo `admin` del Registro sono i **master** delle Imprese (vedono tutte le Imprese, usano la Vista Master); gli account `editor`, `viewer` e `player` sono **giocatori** (vedono solo le Imprese a cui sono collegati come soci). Il ruolo `player` accede solo a questa sezione: dal login del Registro viene rimandato a `/imprese/` e non può usare le altre API del Registro. Account disattivati nel Registro non possono usare la sezione.
+- **Ruoli:** gli account con ruolo `admin` del Registro sono i **master** delle Imprese (vedono tutte le Imprese, usano la Vista Master); gli account `editor`, `viewer` e `player` sono **giocatori** (vedono solo le Imprese a cui sono collegati come soci). Anche un account `admin` può essere collegato a un socio; come master vede comunque tutte le Imprese. Il ruolo `player` accede solo a questa sezione: dal login del Registro viene rimandato a `/imprese/` e non può usare le altre API del Registro. Account disattivati nel Registro non possono usare la sezione.
 - **Aspetto e guida:** l'interfaccia usa lo stesso tema del Registro (blu notte, oro, barra laterale su desktop e barra in basso su telefono). Al primo accesso parte un tour guidato, diverso per master e giocatore; si riapre con «✦ Guida».
-- **Account:** non si gestiscono da Imprese & Licenze ma dalla sezione Admin del Registro (utenti, ruoli, password, TOTP, attivazione). Nella Vista Master si collegano soltanto i giocatori ai soci delle Imprese.
+- **Account:** non si gestiscono da Imprese & Licenze ma dalla sezione Admin del Registro (utenti, ruoli, password, TOTP, attivazione). Nella Vista Master si collegano gli account ai soci delle Imprese, compresi i master.
 - **Dati:** tabelle D1 `imprese`, `impresa_giocatori`, `chiusure`, `storico_azioni`, `alleanze` (migrazione `0017_imprese_licenze.sql`); le Imprese e le alleanze sono separate dagli altri dati del Registro (PG, XP, diari).
 - **API:** Pages Function dedicata `functions/api/licenze/[[percorso]].js`, che risponde sotto `/api/licenze/...` e ha la precedenza sulla Function generica `/api/...` del Registro; gli altri indirizzi `/api/...` restano al Registro.
 - **Sorgente:** cartella `imprese/` (Vue 3 + Vite + TypeScript per l'interfaccia, TypeScript per il server in `imprese/src/server`). La cartella `public/imprese/` e il file `functions/api/licenze/[[percorso]].js` sono il risultato della compilazione e vanno aggiornati con:
@@ -63,7 +63,7 @@ Il progetto usa il binding D1 `DB`. Segreti previsti:
 | --- | --- |
 | `BOOTSTRAP_SECRET` | Codice di configurazione iniziale; resta come pepper di riserva per gli hash già esistenti. |
 | `PASSWORD_PEPPER` | Pepper dedicato per gli hash delle password. Consigliato: separa il pepper dal codice di setup. Se impostato, gli hash esistenti vengono riscritti automaticamente al primo login riuscito. |
-| `ADMIN_DELETE_SECRET` | Password di servizio richiesta per eliminare, declassare o disattivare l’account protetto `arcamis-admin`. Senza questo secret quelle operazioni vengono rifiutate. |
+| `ADMIN_DELETE_SECRET` | Password di servizio richiesta per eliminare, declassare o disattivare l’account protetto `gandora`. Senza questo secret quelle operazioni vengono rifiutate. |
 
 Il Worker di backup in `backup-worker/` usa secret propri (`CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`), descritti sotto.
 

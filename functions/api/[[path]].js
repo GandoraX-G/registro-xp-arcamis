@@ -17,7 +17,7 @@ const sessionToken=req=>((req.headers.get('Cookie')||'').match(/(?:^|;\s*)__Host
 function body(req){return req.json().catch(()=>({}))}
 function requireOrigin(req){const origin=req.headers.get('Origin');return !origin||origin===new URL(req.url).origin}
 const admin=u=>u?.role==='admin';
-const PROTECTED_USERNAME='arcamis-admin';
+const PROTECTED_USERNAME='gandora';
 const isProtected=u=>String(u&&u.username||'').trim().toLowerCase()===PROTECTED_USERNAME;
 const canEdit=u=>u?.role==='admin'||u?.role==='editor';
 const id=()=>crypto.randomUUID();

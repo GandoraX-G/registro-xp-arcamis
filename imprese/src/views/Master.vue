@@ -149,6 +149,12 @@ function regolarizza(id: string) {
   if (selezionata.value) void eseguiMaster(() => api.regolarizza(selezionata.value!.id, id))
 }
 
+function diventaGrave(id: string) {
+  if (!selezionata.value) return
+  if (!confirm('Trasformare questa sanzione Lieve in Grave? La multa diventa 200 Mo e contratti e affitti si fermano.')) return
+  void eseguiMaster(() => api.sanzioneGrave(selezionata.value!.id, id))
+}
+
 function pagaMulta(id: string) {
   if (selezionata.value) void eseguiMaster(() => api.multa(selezionata.value!.id, id))
 }
@@ -286,7 +292,7 @@ const ultimaChiusura = computed(() => {
   <section class="card oro">
     <h2>Vista Master</h2>
     <p class="muto">
-      Collega i giocatori ai soci, assegna sanzioni, approva la Camera e registra correzioni.
+      Collega gli account ai soci, assegna sanzioni, approva la Camera e registra correzioni.
       Ogni modifica finisce nello storico dell'Impresa. Il tuo account vede tutte le Imprese.
       Gli account (utenti, ruoli, password, accessi) si gestiscono dal Registro: gli amministratori sono i master, gli altri account sono i giocatori.
     </p>
@@ -349,15 +355,16 @@ const ultimaChiusura = computed(() => {
 
     <!-- Collegamenti giocatori -->
     <section id="master-collegamenti" class="card">
-      <h3>Giocatori e soci</h3>
+      <h3>Account e soci</h3>
       <p class="piccolo muto">
-        Ogni socio può avere un solo giocatore collegato. Un giocatore vede e gestisce l'Impresa solo se è collegato a un suo socio.
+        Ogni socio può avere un solo account collegato. Un giocatore vede e gestisce l'Impresa solo se è collegato a un suo socio.
+        I master vedono comunque tutte le Imprese.
       </p>
-      <p v-if="giocatori.length === 0" class="muto">Nessun giocatore attivo: crea prima un account dal Registro.</p>
+      <p v-if="giocatori.length === 0" class="muto">Nessun account attivo: crea prima un account dal Registro.</p>
       <div v-for="s in selezionata.soci" :key="s.id" class="campo">
         <label :for="`col-${s.id}`">{{ s.nome }} <span class="muto">· {{ s.mestiere || 'mestiere n/d' }}</span></label>
         <select :id="`col-${s.id}`" v-model="mappaSoci[s.id]">
-          <option value="">— nessun giocatore —</option>
+          <option value="">— nessun account —</option>
           <option
             v-for="g in giocatori.filter((x) => !mappaSoci[s.id] || mappaSoci[s.id] === x.id || !Object.values(mappaSoci).includes(x.id))"
             :key="g.id"
@@ -441,14 +448,15 @@ const ultimaChiusura = computed(() => {
           <template v-if="s.regolarizzata">Regolarizzata</template>
           <template v-else-if="s.gravita !== 'gravissima'">Da regolarizzare</template>
           <template v-else>Scioglimento e confisca già applicati</template>
-          <template v-if="s.gravita === 'lieve' && s.scadenzaMese !== null && !s.regolarizzata">
-            · diventa Grave se non regolarizzata entro la chiusura del mese {{ s.scadenzaMese }}
+          <template v-if="s.gravita === 'lieve' && !s.regolarizzata">
+            · diventa Grave se non regolarizzata entro {{ regolamento.sanzioni.lieve.giorniRegolarizzazione }} giorni
           </template>
           <template v-if="multaSanzione(s) > 0"> · multa {{ formattaMo(multaSanzione(s)) }} da pagare</template>
           <template v-else-if="s.gravita !== 'gravissima'"> · multa pagata</template>
         </div>
         <div class="riga spazio-sopra" v-if="s.gravita !== 'gravissima'">
           <button v-if="!s.regolarizzata" class="btn piccolo primario" @click="regolarizza(s.id)">Regolarizza</button>
+          <button v-if="s.gravita === 'lieve' && !s.regolarizzata" class="btn piccolo pericolo" @click="diventaGrave(s.id)">Diventa Grave</button>
           <button v-if="multaSanzione(s) > 0" class="btn piccolo" @click="pagaMulta(s.id)">Segna multa pagata</button>
         </div>
       </div>

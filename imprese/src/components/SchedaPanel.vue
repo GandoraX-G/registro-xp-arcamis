@@ -5,7 +5,7 @@ import { azioneImpresa, esportaImpresa, messaggioErrore, nomeFile, scaricaTesto 
 import { datiLivello, livelloMassimo } from '../lib/requisiti'
 import { formattaMo, regolamento } from '../lib/util'
 import { scadenzePatenti } from '../lib/licenze'
-import { manutenzioniDaPagare, prossimaManutenzione, prossimoVersamentoTassa } from '../lib/scadenze'
+import { importoManutenzione, manutenzioniDaPagare, prossimaManutenzione, prossimoVersamentoTassa } from '../lib/scadenze'
 import { etichettaGravita, segnalatoAllaCamera, sospensioneGraveAttiva, multaSanzione, sanzioniAperte } from '../lib/sanzioni'
 import { riepilogoDiscord } from '../lib/discord'
 import { verificaBanco } from '../lib/banco'
@@ -135,7 +135,7 @@ function esporta() {
       <li>
         <strong>Manutenzione</strong>:
         <template v-if="manutenzioneProssima">
-          {{ formattaMo(manutenzioneProssima.importo) }} entro il mese {{ manutenzioneProssima.meseScadenza }}
+          {{ formattaMo(importoManutenzione(impresa)) }} entro il mese {{ manutenzioneProssima.meseScadenza }}
           <span v-if="manutenzioneProssima.meseScadenza <= mese" class="badge ko">scaduta</span>
           <span v-else class="badge">tra {{ manutenzioneProssima.meseScadenza - mese }} mesi</span>
         </template>
@@ -170,8 +170,8 @@ function esporta() {
           Mese {{ s.mese }}
           <template v-if="s.regolarizzata"> · regolarizzata</template>
           <template v-else-if="s.gravita !== 'gravissima'"> · da regolarizzare</template>
-          <template v-if="s.gravita === 'lieve' && s.scadenzaMese !== null && !s.regolarizzata">
-            · entro la chiusura del mese {{ s.scadenzaMese }}, poi diventa Grave
+          <template v-if="s.gravita === 'lieve' && !s.regolarizzata">
+            · entro {{ regolamento.sanzioni.lieve.giorniRegolarizzazione }} giorni, poi il master la trasforma in Grave
           </template>
           <template v-if="multaSanzione(s) > 0"> · multa da pagare: {{ formattaMo(multaSanzione(s)) }}</template>
           <template v-else-if="s.gravita !== 'gravissima'"> · multa pagata</template>

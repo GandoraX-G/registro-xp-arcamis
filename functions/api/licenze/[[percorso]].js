@@ -273,6 +273,8 @@ var regolamento_default = {
     decimali: 2
   },
   apprendisti: {
+    massimo: 3,
+    patenteRichiesta: "P.O.E.",
     costoMensile: {
       PNG: 8,
       PG: 20
@@ -287,7 +289,7 @@ var regolamento_default = {
   sanzioni: {
     lieve: {
       multa: 50,
-      mesiRegolarizzazione: 1,
+      giorniRegolarizzazione: 15,
       descrizione: "Multa 50 Mo e regolarizzazione entro 15 giorni. Se non avviene, diventa Grave.",
       esempi: [
         "Registro non aggiornato",
@@ -739,7 +741,6 @@ function assegnaSanzione(impresa, gravita, descrizione) {
       descrizione: descrizionePulita,
       mese,
       regolarizzata: false,
-      scadenzaMese: null,
       meseInizioSospensione: null,
       multaPagata: true
     });
@@ -760,7 +761,6 @@ function assegnaSanzione(impresa, gravita, descrizione) {
       descrizione: descrizionePulita,
       mese,
       regolarizzata: false,
-      scadenzaMese: mese + regolamento_default.sanzioni.lieve.mesiRegolarizzazione,
       meseInizioSospensione: null,
       multaPagata: false
     });
@@ -768,9 +768,9 @@ function assegnaSanzione(impresa, gravita, descrizione) {
       id: nuovoId("ev"),
       mese,
       tipo: "sanzione",
-      testo: `Sanzione LIEVE (${descrizionePulita}): multa ${regolamento_default.sanzioni.lieve.multa} ${regolamento_default.valuta}. Regolarizzare entro la chiusura del mese ${mese + regolamento_default.sanzioni.lieve.mesiRegolarizzazione}, altrimenti diventa Grave`
+      testo: `Sanzione LIEVE (${descrizionePulita}): multa ${regolamento_default.sanzioni.lieve.multa} ${regolamento_default.valuta}. Regolarizzare entro ${regolamento_default.sanzioni.lieve.giorniRegolarizzazione} giorni, altrimenti il master la trasforma in Grave`
     });
-    avvisi.push(`Sanzione Lieve registrata: regolarizzare entro la chiusura del mese ${mese + regolamento_default.sanzioni.lieve.mesiRegolarizzazione}`);
+    avvisi.push(`Sanzione Lieve registrata: regolarizzare entro ${regolamento_default.sanzioni.lieve.giorniRegolarizzazione} giorni`);
     return { impresa: copia, avvisi };
   }
   copia.sanzioni.push({
@@ -779,7 +779,6 @@ function assegnaSanzione(impresa, gravita, descrizione) {
     descrizione: descrizionePulita,
     mese,
     regolarizzata: false,
-    scadenzaMese: null,
     meseInizioSospensione: mese,
     multaPagata: false
   });
@@ -793,6 +792,20 @@ function assegnaSanzione(impresa, gravita, descrizione) {
     `Sanzione Grave registrata: contratti e affitti fermi da subito per ${regolamento_default.sanzioni.grave.sospensioneMesi} mesi e fino alla regolarizzazione. Soci segnalati alla Camera`
   );
   return { impresa: copia, avvisi };
+}
+function trasformaSanzioneGrave(impresa, sanzioneId) {
+  const copia = clona(impresa);
+  const sanzione = copia.sanzioni.find((s) => s.id === sanzioneId);
+  if (!sanzione) throw new Error("Sanzione non trovata");
+  if (sanzione.gravita !== "lieve") throw new Error("Solo una sanzione Lieve pu\xF2 diventare Grave");
+  if (sanzione.regolarizzata) throw new Error("La sanzione \xE8 gi\xE0 stata regolarizzata");
+  const mese = copia.meseCorrente;
+  sanzione.gravita = "grave";
+  sanzione.meseInizioSospensione = mese;
+  sanzione.multaPagata = false;
+  const testo2 = `Sanzione Lieve non regolarizzata entro ${regolamento_default.sanzioni.lieve.giorniRegolarizzazione} giorni (${sanzione.descrizione}): diventa GRAVE. Multa ${regolamento_default.sanzioni.grave.multa} ${regolamento_default.valuta}, contratti e affitti fermi da subito per ${regolamento_default.sanzioni.grave.sospensioneMesi} mesi e fino alla regolarizzazione. Soci segnalati alla Camera`;
+  copia.storico.push({ id: nuovoId("ev"), mese, tipo: "sanzione", testo: testo2 });
+  return { impresa: copia, avvisi: [testo2] };
 }
 function regolarizzaSanzione(impresa, sanzioneId) {
   const copia = clona(impresa);
@@ -907,6 +920,18 @@ function chiudiContratto(impresa, contrattoId) {
   return { impresa: copia, avvisi: [] };
 }
 
+// src/lib/apprendisti.ts
+function apprendistiMassimi() {
+  return regolamento_default.apprendisti.massimo;
+}
+function patenteApprendisti() {
+  return regolamento_default.apprendisti.patenteRichiesta;
+}
+function puoFormareApprendisti(impresa, mese = impresa.meseCorrente) {
+  const sigla = patenteApprendisti();
+  return impresa.soci.some((s) => patenteValidaDelSocio(s, sigla, mese));
+}
+
 // src/lib/scadenze.ts
 function importoManutenzione(impresa) {
   return datiLivello(impresa.livello).manutenzione;
@@ -914,12 +939,11 @@ function importoManutenzione(impresa) {
 function manutenzioniDaPagare(impresa, mese) {
   return impresa.scadenze.filter((s) => s.tipo === "manutenzione" && !s.pagata && s.meseScadenza <= mese);
 }
-function nuovaScadenzaManutenzione(livello, meseScadenza) {
+function nuovaScadenzaManutenzione(meseScadenza) {
   return {
     id: nuovoId("sc"),
     tipo: "manutenzione",
     meseScadenza,
-    importo: datiLivello(livello).manutenzione,
     pagata: false
   };
 }
@@ -1018,7 +1042,7 @@ function chiudiMese(impresaInput, entrate, spese, note = "") {
       if (sc && !sc.pagata) {
         sc.pagata = true;
         const prossima = sc.meseScadenza + regolamento_default.tempo.manutenzioneMesi;
-        copia.scadenze.push(nuovaScadenzaManutenzione(copia.livello, prossima));
+        copia.scadenze.push(nuovaScadenzaManutenzione(prossima));
         copia.storico.push({
           id: nuovoId("ev"),
           mese,
@@ -1035,17 +1059,6 @@ function chiudiMese(impresaInput, entrate, spese, note = "") {
       tipo: "chiusura",
       testo: `Versamento trimestrale Tassa Camera: ${risultato.tassaVersata} ${regolamento_default.valuta}`
     });
-  }
-  for (const s of copia.sanzioni) {
-    if (s.gravita === "lieve" && !s.regolarizzata && s.scadenzaMese !== null && s.scadenzaMese <= mese) {
-      s.gravita = "grave";
-      s.scadenzaMese = null;
-      s.meseInizioSospensione = mese + 1;
-      s.multaPagata = false;
-      const testo2 = `Sanzione Lieve non regolarizzata (${s.descrizione}): diventa GRAVE. Multa ${regolamento_default.sanzioni.grave.multa} ${regolamento_default.valuta}, contratti e affitti fermi da ${regolamento_default.sanzioni.grave.sospensioneMesi} mesi. Soci segnalati alla Camera`;
-      avvisi.push(testo2);
-      copia.storico.push({ id: nuovoId("ev"), mese, tipo: "sanzione", testo: testo2 });
-    }
   }
   for (const sc of manutenzioniDaPagare(copia, mese)) {
     if (!sc.pagata) {
@@ -1278,6 +1291,12 @@ function rimuoviDipendente(impresaIn) {
 function aggiungiApprendista(impresaIn, tipo) {
   controllaAttiva(impresaIn);
   if (tipo !== "PNG" && tipo !== "PG") throw new Error("Tipo di apprendista non valido");
+  if (!puoFormareApprendisti(impresaIn)) {
+    throw new Error(`Per formare apprendisti serve un socio con patente ${patenteApprendisti()} valida`);
+  }
+  if (impresaIn.apprendisti.length >= apprendistiMassimi()) {
+    throw new Error(`Massimo ${apprendistiMassimi()} apprendisti`);
+  }
   const impresa = svuotaDati(impresaIn);
   impresa.apprendisti.push({ id: nuovoId("ap"), tipo });
   impresa.storico.push({
@@ -1585,7 +1604,7 @@ function numero2(valore, predefinito = 0) {
 
 // src/server/master.ts
 async function elencoGiocatori(db) {
-  return tutte(db, "SELECT id, username FROM users WHERE active = 1 AND role <> 'admin' ORDER BY username");
+  return tutte(db, "SELECT id, username FROM users WHERE active = 1 ORDER BY username");
 }
 async function leggiCollegamenti(db, impresaId) {
   return tutte(
@@ -1614,7 +1633,6 @@ async function impostaCollegamenti(db, impresaId, corpo) {
     const utente = await una(db, "SELECT id, role, active FROM users WHERE id = ?", utenteId);
     if (!utente) throw new HttpErrore(400, "Utente non trovato");
     if (!utente.active) throw new HttpErrore(400, "L'utente \xE8 disattivato");
-    if (utente.role === "admin") throw new HttpErrore(400, "Un amministratore non si collega a un socio: il master vede gi\xE0 tutte le Imprese");
     if (vistiUtenti.has(utenteId)) throw new HttpErrore(400, "Un giocatore pu\xF2 avere un solo socio per Impresa");
     if (vistiSoci.has(socioId)) throw new HttpErrore(400, "Un socio pu\xF2 avere un solo giocatore");
     vistiUtenti.add(utenteId);
@@ -1649,6 +1667,15 @@ async function masterSanzione(db, master, impresaId, corpo) {
 }
 async function masterRegolarizza(db, master, impresaId, sanzioneId) {
   return applicaMaster(db, master, impresaId, "master:regolarizzaSanzione", (impresa) => regolarizzaSanzione(impresa, sanzioneId));
+}
+async function masterSanzioneGrave(db, master, impresaId, sanzioneId) {
+  return applicaMaster(
+    db,
+    master,
+    impresaId,
+    "master:trasformaSanzioneGrave",
+    (impresa) => trasformaSanzioneGrave(impresa, sanzioneId)
+  );
 }
 async function masterMulta(db, master, impresaId, sanzioneId) {
   return applicaMaster(db, master, impresaId, "master:segnaMultaPagata", (impresa) => {
@@ -1803,7 +1830,7 @@ async function importaBackup(db, master, grezzo) {
       const username = typeof voce.username === "string" ? voce.username.toLowerCase() : "";
       const socioId = typeof voce.socioId === "string" ? voce.socioId : "";
       const u = perUsername.get(username);
-      if (!u || u.role === "admin" || !u.active || !soci.has(socioId) || vistiSoci.has(socioId)) continue;
+      if (!u || !u.active || !soci.has(socioId) || vistiSoci.has(socioId)) continue;
       vistiSoci.add(socioId);
       collegamentiDaInserire.push({ impresaId: imp.id, utenteId: u.id, socioId });
     }
@@ -1976,7 +2003,7 @@ function creaImpresa(input) {
     approvazioneCamera: false,
     produzioneFerma: false,
     sanzioni: [],
-    scadenze: [nuovaScadenzaManutenzione(1, 1 + regolamento_default.tempo.manutenzioneMesi)],
+    scadenze: [nuovaScadenzaManutenzione(1 + regolamento_default.tempo.manutenzioneMesi)],
     chiusure: [],
     storico: [
       {
@@ -2058,6 +2085,9 @@ async function instradaMaster(request, db, utente, p, metodo) {
     }
     if (p.length === 5 && p[2] === "sanzioni" && p[4] === "regolarizza" && metodo === "POST") {
       return rispostaJson(await masterRegolarizza(db, utente, id, p[3]));
+    }
+    if (p.length === 5 && p[2] === "sanzioni" && p[4] === "grave" && metodo === "POST") {
+      return rispostaJson(await masterSanzioneGrave(db, utente, id, p[3]));
     }
     if (p.length === 5 && p[2] === "sanzioni" && p[4] === "multa" && metodo === "POST") {
       return rispostaJson(await masterMulta(db, utente, id, p[3]));

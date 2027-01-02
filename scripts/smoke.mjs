@@ -211,10 +211,10 @@ const autoDeclassa = await call('users/' + me.data.id, { method: 'PUT', cookie, 
 ok('admin non può togliere i propri permessi', autoDeclassa.status === 400, 'status ' + autoDeclassa.status);
 const autoElimina = await call('users/' + me.data.id, { method: 'DELETE', cookie });
 ok('admin non può eliminare il proprio account', autoElimina.status === 400, 'status ' + autoElimina.status);
-const protetto = await call('users', { method: 'POST', cookie, body: { username: 'arcamis-admin', password: 'protetto-password-123', role: 'admin' } });
+const protetto = await call('users', { method: 'POST', cookie, body: { username: 'gandora', password: 'protetto-password-123', role: 'admin' } });
 ok('account protetto creato per la prova', protetto.status === 201, JSON.stringify(protetto.data));
 const elencoConProtetto = await call('users', { cookie });
-const idProtetto = elencoConProtetto.data.find(u => u.username === 'arcamis-admin')?.id;
+const idProtetto = elencoConProtetto.data.find(u => u.username === 'gandora')?.id;
 const rinominaProtetto = await call('users/' + idProtetto, { method: 'PUT', cookie, body: { username: 'altro-admin' } });
 ok('account protetto non rinominabile', rinominaProtetto.status === 403, 'status ' + rinominaProtetto.status);
 

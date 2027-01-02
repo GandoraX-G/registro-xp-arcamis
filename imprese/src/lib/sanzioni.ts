@@ -71,7 +71,6 @@ export function assegnaSanzione(
       descrizione: descrizionePulita,
       mese,
       regolarizzata: false,
-      scadenzaMese: null,
       meseInizioSospensione: null,
       multaPagata: true,
     })
@@ -93,7 +92,6 @@ export function assegnaSanzione(
       descrizione: descrizionePulita,
       mese,
       regolarizzata: false,
-      scadenzaMese: mese + regolamento.sanzioni.lieve.mesiRegolarizzazione,
       meseInizioSospensione: null,
       multaPagata: false,
     })
@@ -101,9 +99,9 @@ export function assegnaSanzione(
       id: nuovoId('ev'),
       mese,
       tipo: 'sanzione',
-      testo: `Sanzione LIEVE (${descrizionePulita}): multa ${regolamento.sanzioni.lieve.multa} ${regolamento.valuta}. Regolarizzare entro la chiusura del mese ${mese + regolamento.sanzioni.lieve.mesiRegolarizzazione}, altrimenti diventa Grave`,
+      testo: `Sanzione LIEVE (${descrizionePulita}): multa ${regolamento.sanzioni.lieve.multa} ${regolamento.valuta}. Regolarizzare entro ${regolamento.sanzioni.lieve.giorniRegolarizzazione} giorni, altrimenti il master la trasforma in Grave`,
     })
-    avvisi.push(`Sanzione Lieve registrata: regolarizzare entro la chiusura del mese ${mese + regolamento.sanzioni.lieve.mesiRegolarizzazione}`)
+    avvisi.push(`Sanzione Lieve registrata: regolarizzare entro ${regolamento.sanzioni.lieve.giorniRegolarizzazione} giorni`)
     return { impresa: copia, avvisi }
   }
 
@@ -113,7 +111,6 @@ export function assegnaSanzione(
     descrizione: descrizionePulita,
     mese,
     regolarizzata: false,
-    scadenzaMese: null,
     meseInizioSospensione: mese,
     multaPagata: false,
   })
@@ -127,6 +124,22 @@ export function assegnaSanzione(
     `Sanzione Grave registrata: contratti e affitti fermi da subito per ${regolamento.sanzioni.grave.sospensioneMesi} mesi e fino alla regolarizzazione. Soci segnalati alla Camera`,
   )
   return { impresa: copia, avvisi }
+}
+
+/** Il master trasforma una sanzione Lieve non regolarizzata in Grave dopo i giorni previsti. */
+export function trasformaSanzioneGrave(impresa: Impresa, sanzioneId: string): { impresa: Impresa; avvisi: string[] } {
+  const copia = clona(impresa)
+  const sanzione = copia.sanzioni.find((s) => s.id === sanzioneId)
+  if (!sanzione) throw new Error('Sanzione non trovata')
+  if (sanzione.gravita !== 'lieve') throw new Error('Solo una sanzione Lieve può diventare Grave')
+  if (sanzione.regolarizzata) throw new Error('La sanzione è già stata regolarizzata')
+  const mese = copia.meseCorrente
+  sanzione.gravita = 'grave'
+  sanzione.meseInizioSospensione = mese
+  sanzione.multaPagata = false
+  const testo = `Sanzione Lieve non regolarizzata entro ${regolamento.sanzioni.lieve.giorniRegolarizzazione} giorni (${sanzione.descrizione}): diventa GRAVE. Multa ${regolamento.sanzioni.grave.multa} ${regolamento.valuta}, contratti e affitti fermi da subito per ${regolamento.sanzioni.grave.sospensioneMesi} mesi e fino alla regolarizzazione. Soci segnalati alla Camera`
+  copia.storico.push({ id: nuovoId('ev'), mese, tipo: 'sanzione', testo })
+  return { impresa: copia, avvisi: [testo] }
 }
 
 export function regolarizzaSanzione(impresa: Impresa, sanzioneId: string): { impresa: Impresa; avvisi: string[] } {
