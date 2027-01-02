@@ -90,7 +90,7 @@ async function instradaMaster(request: Request, db: D1Database, utente: Utente, 
     }
     if (p.length === 3 && p[2] === 'giocatori' && metodo === 'PUT') {
       const corpo = await leggiCorpo(request)
-      return rispostaJson({ collegamenti: await impostaCollegamenti(db, id, corpo) })
+      return rispostaJson(await impostaCollegamenti(db, id, corpo))
     }
     if (p.length === 3 && p[2] === 'sanzioni' && metodo === 'POST') {
       return rispostaJson(await masterSanzione(db, utente, id, await leggiCorpo(request)))

@@ -1657,8 +1657,10 @@ async function leggiCollegamenti(db, impresaId) {
   );
 }
 async function impostaCollegamenti(db, impresaId, corpo) {
+  const versioneAttesa = leggiVersione(corpo.versione);
   const riga = await impresaAccessibile(db, { id: "", username: "", ruolo: "master", attivo: true }, impresaId);
   const impresa = parseImpresa(riga);
+  if (impresa.versione !== versioneAttesa) throw new HttpErrore(409, MESSAGGIO_CONFLITTO_IMPRESA);
   const grezzi = Array.isArray(corpo.collegamenti) ? corpo.collegamenti : null;
   if (!grezzi) throw new HttpErrore(400, "Manca l'elenco dei collegamenti");
   const sociIds = new Set(impresa.soci.map((s) => s.id));
@@ -1680,11 +1682,12 @@ async function impostaCollegamenti(db, impresaId, corpo) {
     vistiSoci.add(socioId);
     puliti.push({ utenteId, socioId });
   }
+  await salvaImpresa(db, impresaId, impresa, versioneAttesa, void 0, riga.dati);
   await esegui(db, "DELETE FROM impresa_giocatori WHERE impresa_id = ?", impresaId);
   for (const c of puliti) {
     await esegui(db, "INSERT INTO impresa_giocatori (impresa_id, utente_id, socio_id) VALUES (?, ?, ?)", impresaId, c.utenteId, c.socioId);
   }
-  return leggiCollegamenti(db, impresaId);
+  return { impresa, collegamenti: await leggiCollegamenti(db, impresaId) };
 }
 async function applicaMaster(db, master, impresaId, azione, fn, versione, noteMaster) {
   const versioneAttesa = leggiVersione(versione);
@@ -2146,7 +2149,7 @@ async function instradaMaster(request, db, utente, p, metodo) {
     }
     if (p.length === 3 && p[2] === "giocatori" && metodo === "PUT") {
       const corpo = await leggiCorpo(request);
-      return rispostaJson({ collegamenti: await impostaCollegamenti(db, id, corpo) });
+      return rispostaJson(await impostaCollegamenti(db, id, corpo));
     }
     if (p.length === 3 && p[2] === "sanzioni" && metodo === "POST") {
       return rispostaJson(await masterSanzione(db, utente, id, await leggiCorpo(request)));

@@ -35,9 +35,15 @@ export async function leggiCollegamenti(db: D1Database, impresaId: string): Prom
 }
 
 /** Sostituisce tutti i collegamenti di un'Impresa: ogni socio può avere un solo giocatore. */
-export async function impostaCollegamenti(db: D1Database, impresaId: string, corpo: Record<string, unknown>): Promise<CollegamentoRiga[]> {
+export async function impostaCollegamenti(
+  db: D1Database,
+  impresaId: string,
+  corpo: Record<string, unknown>,
+): Promise<{ impresa: Impresa; collegamenti: CollegamentoRiga[] }> {
+  const versioneAttesa = leggiVersione(corpo.versione)
   const riga = await impresaAccessibile(db, { id: '', username: '', ruolo: 'master', attivo: true }, impresaId)
   const impresa = parseImpresa(riga)
+  if (impresa.versione !== versioneAttesa) throw new HttpErrore(409, MESSAGGIO_CONFLITTO_IMPRESA)
   const grezzi = Array.isArray(corpo.collegamenti) ? corpo.collegamenti : null
   if (!grezzi) throw new HttpErrore(400, 'Manca l\'elenco dei collegamenti')
   const sociIds = new Set(impresa.soci.map((s) => s.id))
@@ -59,11 +65,12 @@ export async function impostaCollegamenti(db: D1Database, impresaId: string, cor
     vistiSoci.add(socioId)
     puliti.push({ utenteId, socioId })
   }
+  await salvaImpresa(db, impresaId, impresa, versioneAttesa, undefined, riga.dati)
   await esegui(db, 'DELETE FROM impresa_giocatori WHERE impresa_id = ?', impresaId)
   for (const c of puliti) {
     await esegui(db, 'INSERT INTO impresa_giocatori (impresa_id, utente_id, socio_id) VALUES (?, ?, ?)', impresaId, c.utenteId, c.socioId)
   }
-  return leggiCollegamenti(db, impresaId)
+  return { impresa, collegamenti: await leggiCollegamenti(db, impresaId) }
 }
 
 // --- Azioni del master sulle Imprese ---

@@ -129,7 +129,8 @@ async function salvaCollegamenti() {
   try {
     const imp = selezionata.value
     const lista = imp.soci.filter((s) => mappaSoci[s.id]).map((s) => ({ utenteId: mappaSoci[s.id], socioId: s.id }))
-    const r = await api.collegamenti(imp.id, lista)
+    const r = await api.collegamenti(imp.id, lista, imp.versione)
+    aggiornaImpresa(r.impresa)
     collegamenti.value = r.collegamenti
     mostra('Collegamenti salvati.')
   } catch (e) {

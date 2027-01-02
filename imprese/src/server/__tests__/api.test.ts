@@ -39,7 +39,7 @@ async function chiama(
   let corpo = opzioni.corpo
   // In tutti i test delle Imprese la versione parte da quella attuale, come farebbe il browser.
   // I test sul conflitto passano una versione esplicita e non vengono toccati.
-  if (metodo !== 'GET' && metodo !== 'DELETE' && !percorso.endsWith('/giocatori') && !percorso.startsWith('/alleanze')) {
+  if (metodo !== 'GET' && metodo !== 'DELETE' && !percorso.startsWith('/alleanze')) {
     const versione = await versioneImpresaDaDb(percorso)
     if (versione !== undefined) {
       const oggetto =
@@ -463,6 +463,36 @@ describe('Funzioni del master', () => {
     expect(senza.stato).toBe(200)
     const vietato = await chiama('GET', `/imprese/${impresa.id}`, { cookie: cookieViewer1 })
     expect(vietato.stato).toBe(403)
+  })
+
+  it('collegamenti: salva solo chi ha la versione aggiornata', async () => {
+    const impresa = await fonda(cookieEditor)
+    const primo = await chiama('PUT', `/master/imprese/${impresa.id}/giocatori`, {
+      cookie: cookieAdmin,
+      corpo: {
+        collegamenti: [{ utenteId: idEditor, socioId: impresa.soci[0].id }],
+        versione: 1,
+      },
+    })
+    expect(primo.stato).toBe(200)
+    expect(primo.dati.impresa.versione).toBe(2)
+    expect(primo.dati.collegamenti).toHaveLength(1)
+
+    // Un secondo master con la versione vecchia non può sostituire i collegamenti.
+    const secondo = await chiama('PUT', `/master/imprese/${impresa.id}/giocatori`, {
+      cookie: cookieAdmin,
+      corpo: {
+        collegamenti: [{ utenteId: idViewer1, socioId: impresa.soci[1].id }],
+        versione: 1,
+      },
+    })
+    expect(secondo.stato).toBe(409)
+    expect(secondo.dati.errore).toContain('ricarica')
+    const dettaglio = await chiama('GET', `/imprese/${impresa.id}`, { cookie: cookieAdmin })
+    expect(dettaglio.dati.impresa.versione).toBe(2)
+    expect(dettaglio.dati.collegamenti).toHaveLength(1)
+    expect(dettaglio.dati.collegamenti[0].utenteId).toBe(idEditor)
+    expect(dettaglio.dati.collegamenti.some((c: { utenteId: string }) => c.utenteId === idViewer1)).toBe(false)
   })
 
   it('sanzioni, impostazioni e correzioni passano dal master e restano nello storico', async () => {

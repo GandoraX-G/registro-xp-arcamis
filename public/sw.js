@@ -1,4 +1,4 @@
-const VERSION='20270101r';
+const VERSION='20270101s';
 const CACHE='arcamis-shell-'+VERSION;
 const ASSETS=['/','/style.css?v='+VERSION,'/ux.css?v='+VERSION,'/app.js?v='+VERSION,'/sheets.js?v='+VERSION,'/enhanced.js?v='+VERSION,'/ux.js?v='+VERSION,'/tour.js?v='+VERSION,'/logo.png','/manifest.webmanifest'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS)))});

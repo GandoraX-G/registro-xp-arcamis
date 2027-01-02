@@ -146,8 +146,8 @@ export const api = {
     richiesta<RispostaAzione>('PUT', `${BASE}/master/imprese/${encodeURIComponent(impresaId)}/patenti`, { socioId, patenti, versione }),
   annullaChiusura: (impresaId: string, motivo: string, versione: number) =>
     richiesta<RispostaAzione>('POST', `${BASE}/master/imprese/${encodeURIComponent(impresaId)}/chiusure/annulla`, { motivo, versione }),
-  collegamenti: (impresaId: string, collegamenti: { utenteId: string; socioId: string }[]) =>
-    richiesta<{ collegamenti: Collegamento[] }>('PUT', `${BASE}/master/imprese/${encodeURIComponent(impresaId)}/giocatori`, { collegamenti }),
+  collegamenti: (impresaId: string, collegamenti: { utenteId: string; socioId: string }[], versione: number) =>
+    richiesta<{ impresa: Impresa; collegamenti: Collegamento[] }>('PUT', `${BASE}/master/imprese/${encodeURIComponent(impresaId)}/giocatori`, { collegamenti, versione }),
   eliminaImpresa: (impresaId: string) =>
     richiesta<{ ok: boolean }>('DELETE', `${BASE}/master/imprese/${encodeURIComponent(impresaId)}`),
   backup: () => richiesta<Backup>('GET', `${BASE}/master/backup`),
