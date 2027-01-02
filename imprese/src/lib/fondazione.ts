@@ -127,6 +127,7 @@ export function creaImpresa(input: InputNuovaImpresa): Impresa {
   const bonus = Number.isFinite(input.bonusCompetenza) ? Math.max(0, Math.trunc(input.bonusCompetenza)) : 0
   const impresa: Impresa = {
     id: nuovoId('im'),
+    versione: 1,
     nome: input.nome.trim(),
     settore: input.settore.trim(),
     livello: 1,

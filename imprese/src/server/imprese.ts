@@ -5,6 +5,7 @@ import type { Impresa, Utente } from '../lib/tipi'
 import { AZIONI_GIOCATORE, applicaAzione } from '../lib/azioni'
 import type { RisultatoChiusura } from '../lib/chiusuraMese'
 import { normalizzaOrti } from '../lib/util'
+import { MESSAGGIO_CONFLITTO_IMPRESA, versioneImpresa } from '../lib/versione'
 
 export interface RigaImpresa {
   id: string
@@ -19,6 +20,7 @@ export function parseImpresa(riga: RigaImpresa): Impresa {
     const impresa = JSON.parse(riga.dati) as Impresa
     // I dati salvati prima del conteggio degli orti usavano sì/no.
     impresa.orto = normalizzaOrti(impresa.orto)
+    impresa.versione = versioneImpresa(impresa)
     return impresa
   } catch {
     throw new HttpErrore(500, "I dati dell'Impresa non sono leggibili")
@@ -45,12 +47,49 @@ export async function impresaAccessibile(db: D1Database, utente: Utente, impresa
   return riga
 }
 
-export async function salvaImpresa(db: D1Database, id: string, impresa: Impresa, noteMaster?: string): Promise<void> {
+export function leggiVersione(valore: unknown): number {
+  const n = typeof valore === 'number' ? valore : Number(valore)
+  if (!Number.isInteger(n) || n < 1) {
+    throw new HttpErrore(400, "Versione dell'Impresa mancante: ricarica la pagina prima di salvare.")
+  }
+  return n
+}
+
+/** Salva l'Impresa solo se nessuno l'ha modificata dopo la versione indicata. */
+export async function salvaImpresa(
+  db: D1Database,
+  id: string,
+  impresa: Impresa,
+  versioneAttesa: number,
+  noteMaster?: string,
+  datiPrima?: string,
+): Promise<void> {
+  if (versioneImpresa(impresa) !== versioneAttesa) throw new HttpErrore(409, MESSAGGIO_CONFLITTO_IMPRESA)
+  impresa.versione = versioneAttesa + 1
   const ora = new Date().toISOString()
-  if (noteMaster === undefined) {
-    await esegui(db, 'UPDATE imprese SET dati = ?, aggiornata_il = ? WHERE id = ?', JSON.stringify(impresa), ora, id)
-  } else {
-    await esegui(db, 'UPDATE imprese SET dati = ?, note_master = ?, aggiornata_il = ? WHERE id = ?', JSON.stringify(impresa), noteMaster, ora, id)
+  if (datiPrima === undefined) {
+    if (noteMaster === undefined) {
+      await esegui(db, 'UPDATE imprese SET dati = ?, aggiornata_il = ? WHERE id = ?', JSON.stringify(impresa), ora, id)
+    } else {
+      await esegui(db, 'UPDATE imprese SET dati = ?, note_master = ?, aggiornata_il = ? WHERE id = ?', JSON.stringify(impresa), noteMaster, ora, id)
+    }
+    return
+  }
+  // Controllo atomico: se i dati nel database sono cambiati nel frattempo, non si sovrascrive nulla.
+  const risultato =
+    noteMaster === undefined
+      ? await db
+          .prepare('UPDATE imprese SET dati = ?, aggiornata_il = ? WHERE id = ? AND dati = ?')
+          .bind(JSON.stringify(impresa), ora, id, datiPrima)
+          .run()
+      : await db
+          .prepare('UPDATE imprese SET dati = ?, note_master = ?, aggiornata_il = ? WHERE id = ? AND dati = ?')
+          .bind(JSON.stringify(impresa), noteMaster, ora, id, datiPrima)
+          .run()
+  const cambiate = Number((risultato as { meta?: { changes?: number } } | null)?.meta?.changes ?? 0)
+  if (cambiate !== 1) {
+    impresa.versione = versioneAttesa
+    throw new HttpErrore(409, MESSAGGIO_CONFLITTO_IMPRESA)
   }
 }
 
@@ -100,13 +139,16 @@ export async function eseguiAzioneImpresa(
   impresaId: string,
   tipo: unknown,
   dati: unknown,
+  versione: unknown,
 ): Promise<RispostaAzione> {
   if (typeof tipo !== 'string' || !AZIONI_GIOCATORE_AMMESSE.has(tipo)) throw new HttpErrore(400, `Azione sconosciuta: ${String(tipo)}`)
+  const versioneAttesa = leggiVersione(versione)
   const riga = await impresaAccessibile(db, utente, impresaId)
   const impresa = parseImpresa(riga)
+  if (impresa.versione !== versioneAttesa) throw new HttpErrore(409, MESSAGGIO_CONFLITTO_IMPRESA)
   const statoPrima = riga.dati
   const esito = applicaAzione(impresa, tipo, (dati ?? {}) as Record<string, unknown>)
-  await salvaImpresa(db, impresaId, esito.impresa)
+  await salvaImpresa(db, impresaId, esito.impresa, versioneAttesa, undefined, riga.dati)
 
   if (tipo === 'chiudiMese' && esito.risultato) {
     await esegui(

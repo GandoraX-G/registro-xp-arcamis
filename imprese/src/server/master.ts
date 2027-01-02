@@ -1,7 +1,8 @@
 import type { D1Database } from './db'
 import { esegui, tutte, una } from './db'
 import { HttpErrore } from './http'
-import { impresaAccessibile, parseImpresa, registraAzione, salvaImpresa } from './imprese'
+import { impresaAccessibile, leggiVersione, parseImpresa, registraAzione, salvaImpresa } from './imprese'
+import { MESSAGGIO_CONFLITTO_IMPRESA } from '../lib/versione'
 import { normalizzaImpresa } from '../lib/normalizza'
 import { correzioneMaster, eventoAnnullamento, impostaApprovazioneCamera, impostaProduzioneFerma, type CampoCorrezione } from '../lib/azioni'
 import { impostaPatentiMaster } from '../lib/licenze'
@@ -73,12 +74,15 @@ async function applicaMaster(
   impresaId: string,
   azione: string,
   fn: (impresa: Impresa) => EsitoAzione,
+  versione: unknown,
   noteMaster?: string,
 ): Promise<RispostaAzioneMaster> {
+  const versioneAttesa = leggiVersione(versione)
   const riga = await impresaAccessibile(db, master, impresaId)
   const impresa = parseImpresa(riga)
+  if (impresa.versione !== versioneAttesa) throw new HttpErrore(409, MESSAGGIO_CONFLITTO_IMPRESA)
   const esito = fn(impresa)
-  await salvaImpresa(db, impresaId, esito.impresa, noteMaster)
+  await salvaImpresa(db, impresaId, esito.impresa, versioneAttesa, noteMaster, riga.dati)
   await registraAzione(db, { impresaId, utente: master, mese: impresa.meseCorrente, azione, dettagli: { avvisi: esito.avvisi } })
   return { impresa: esito.impresa, avvisi: esito.avvisi }
 }
@@ -92,26 +96,61 @@ export async function masterSanzione(db: D1Database, master: Utente, impresaId: 
   const gravita = corpo.gravita
   if (gravita !== 'lieve' && gravita !== 'grave' && gravita !== 'gravissima') throw new HttpErrore(400, 'Gravità non valida')
   const descrizione = typeof corpo.descrizione === 'string' ? corpo.descrizione.slice(0, 500) : ''
-  return applicaMaster(db, master, impresaId, 'master:assegnaSanzione', (impresa) =>
-    assegnaSanzione(impresa, gravita as Gravita, descrizione || descrizioneGravita(gravita)),
+  return applicaMaster(
+    db,
+    master,
+    impresaId,
+    'master:assegnaSanzione',
+    (impresa) => assegnaSanzione(impresa, gravita as Gravita, descrizione || descrizioneGravita(gravita)),
+    corpo.versione,
   )
 }
 
-export async function masterRegolarizza(db: D1Database, master: Utente, impresaId: string, sanzioneId: string): Promise<RispostaAzioneMaster> {
-  return applicaMaster(db, master, impresaId, 'master:regolarizzaSanzione', (impresa) => regolarizzaSanzione(impresa, sanzioneId))
+export async function masterRegolarizza(
+  db: D1Database,
+  master: Utente,
+  impresaId: string,
+  sanzioneId: string,
+  versione: unknown,
+): Promise<RispostaAzioneMaster> {
+  return applicaMaster(db, master, impresaId, 'master:regolarizzaSanzione', (impresa) => regolarizzaSanzione(impresa, sanzioneId), versione)
 }
 
-export async function masterSanzioneGrave(db: D1Database, master: Utente, impresaId: string, sanzioneId: string): Promise<RispostaAzioneMaster> {
-  return applicaMaster(db, master, impresaId, 'master:trasformaSanzioneGrave', (impresa) =>
-    trasformaSanzioneGrave(impresa, sanzioneId),
+export async function masterSanzioneGrave(
+  db: D1Database,
+  master: Utente,
+  impresaId: string,
+  sanzioneId: string,
+  versione: unknown,
+): Promise<RispostaAzioneMaster> {
+  return applicaMaster(
+    db,
+    master,
+    impresaId,
+    'master:trasformaSanzioneGrave',
+    (impresa) => trasformaSanzioneGrave(impresa, sanzioneId),
+    versione,
   )
 }
 
-export async function masterMulta(db: D1Database, master: Utente, impresaId: string, sanzioneId: string): Promise<RispostaAzioneMaster> {
-  return applicaMaster(db, master, impresaId, 'master:segnaMultaPagata', (impresa) => {
-    if (!impresa.sanzioni.some((s) => s.id === sanzioneId)) throw new Error('Sanzione non trovata')
-    return { impresa: segnaMultaPagata(impresa, sanzioneId), avvisi: ['Multa segnata come pagata'] }
-  })
+export async function masterMulta(
+  db: D1Database,
+  master: Utente,
+  impresaId: string,
+  sanzioneId: string,
+  versione: unknown,
+): Promise<RispostaAzioneMaster> {
+  return applicaMaster(
+    db,
+    master,
+    impresaId,
+    'master:segnaMultaPagata',
+    (impresa) => {
+      if (!impresa.sanzioni.some((s) => s.id === sanzioneId)) throw new Error('Sanzione non trovata')
+      return { impresa: segnaMultaPagata(impresa, sanzioneId), avvisi: ['Multa segnata come pagata'] }
+    },
+    versione,
+  )
 }
 
 export async function masterImpostazioni(db: D1Database, master: Utente, impresaId: string, corpo: Record<string, unknown>): Promise<RispostaAzioneMaster> {
@@ -128,16 +167,20 @@ export async function masterImpostazioni(db: D1Database, master: Utente, impresa
   for (const a of daApplicare) {
     if (typeof a.valore !== 'boolean') throw new HttpErrore(400, `Il campo ${a.chiave} deve essere sì o no`)
   }
+  const versioneAttesa = leggiVersione(corpo.versione)
   const riga = await impresaAccessibile(db, master, impresaId)
   let impresa = parseImpresa(riga)
+  if (impresa.versione !== versioneAttesa) throw new HttpErrore(409, MESSAGGIO_CONFLITTO_IMPRESA)
   const avvisi: string[] = []
   for (const a of daApplicare) {
     const esito = a.fn(impresa, a.valore)
     impresa = esito.impresa
     avvisi.push(...esito.avvisi)
+  }
+  await salvaImpresa(db, impresaId, impresa, versioneAttesa, noteMaster, riga.dati)
+  for (const a of daApplicare) {
     await registraAzione(db, { impresaId, utente: master, mese: impresa.meseCorrente, azione: `master:${a.chiave}`, dettagli: { valore: a.valore } })
   }
-  await salvaImpresa(db, impresaId, impresa, noteMaster)
   if (azioni.length && daApplicare.length === 0 && noteMaster !== undefined) {
     await registraAzione(db, { impresaId, utente: master, mese: impresa.meseCorrente, azione: 'master:note', dettagli: {} })
   }
@@ -150,8 +193,13 @@ export async function masterPatenti(db: D1Database, master: Utente, impresaId: s
   if (!Array.isArray(corpo.patenti) || corpo.patenti.some((p) => typeof p !== 'string')) {
     throw new HttpErrore(400, 'Le patenti devono essere un elenco di sigle')
   }
-  return applicaMaster(db, master, impresaId, 'master:impostaPatenti', (impresa) =>
-    impostaPatentiMaster(impresa, socioId, corpo.patenti as string[]),
+  return applicaMaster(
+    db,
+    master,
+    impresaId,
+    'master:impostaPatenti',
+    (impresa) => impostaPatentiMaster(impresa, socioId, corpo.patenti as string[]),
+    corpo.versione,
   )
 }
 
@@ -159,12 +207,21 @@ export async function masterCorrezione(db: D1Database, master: Utente, impresaId
   const campo = (typeof corpo.campo === 'string' ? corpo.campo : '') as CampoCorrezione
   const delta = Number(corpo.delta)
   const motivo = typeof corpo.motivo === 'string' ? corpo.motivo : ''
-  return applicaMaster(db, master, impresaId, 'master:correzione', (impresa) => correzioneMaster(impresa, campo, delta, motivo))
+  return applicaMaster(
+    db,
+    master,
+    impresaId,
+    'master:correzione',
+    (impresa) => correzioneMaster(impresa, campo, delta, motivo),
+    corpo.versione,
+  )
 }
 
 export async function masterAnnullaChiusura(db: D1Database, master: Utente, impresaId: string, corpo: Record<string, unknown>): Promise<RispostaAzioneMaster> {
+  const versioneAttesa = leggiVersione(corpo.versione)
   const riga = await impresaAccessibile(db, master, impresaId)
   const impresa = parseImpresa(riga)
+  if (impresa.versione !== versioneAttesa) throw new HttpErrore(409, MESSAGGIO_CONFLITTO_IMPRESA)
   const ultima = await una<{ mese: number; stato_prima: string }>(
     db,
     'SELECT mese, stato_prima FROM chiusure WHERE impresa_id = ? ORDER BY mese DESC LIMIT 1',
@@ -182,7 +239,8 @@ export async function masterAnnullaChiusura(db: D1Database, master: Utente, impr
   }
   const motivo = typeof corpo.motivo === 'string' ? corpo.motivo.trim().slice(0, 500) : ''
   const ripristinata = eventoAnnullamento(prima, ultima.mese, motivo)
-  await salvaImpresa(db, impresaId, ripristinata)
+  ripristinata.versione = impresa.versione
+  await salvaImpresa(db, impresaId, ripristinata, versioneAttesa, undefined, riga.dati)
   await esegui(db, 'DELETE FROM chiusure WHERE impresa_id = ? AND mese = ?', impresaId, ultima.mese)
   await registraAzione(db, {
     impresaId,

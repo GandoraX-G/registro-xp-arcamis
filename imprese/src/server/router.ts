@@ -96,13 +96,16 @@ async function instradaMaster(request: Request, db: D1Database, utente: Utente, 
       return rispostaJson(await masterSanzione(db, utente, id, await leggiCorpo(request)))
     }
     if (p.length === 5 && p[2] === 'sanzioni' && p[4] === 'regolarizza' && metodo === 'POST') {
-      return rispostaJson(await masterRegolarizza(db, utente, id, p[3]))
+      const corpo = await leggiCorpo(request)
+      return rispostaJson(await masterRegolarizza(db, utente, id, p[3], corpo.versione))
     }
     if (p.length === 5 && p[2] === 'sanzioni' && p[4] === 'grave' && metodo === 'POST') {
-      return rispostaJson(await masterSanzioneGrave(db, utente, id, p[3]))
+      const corpo = await leggiCorpo(request)
+      return rispostaJson(await masterSanzioneGrave(db, utente, id, p[3], corpo.versione))
     }
     if (p.length === 5 && p[2] === 'sanzioni' && p[4] === 'multa' && metodo === 'POST') {
-      return rispostaJson(await masterMulta(db, utente, id, p[3]))
+      const corpo = await leggiCorpo(request)
+      return rispostaJson(await masterMulta(db, utente, id, p[3], corpo.versione))
     }
     if (p.length === 3 && p[2] === 'impostazioni' && metodo === 'PATCH') {
       return rispostaJson(await masterImpostazioni(db, utente, id, await leggiCorpo(request)))
@@ -133,7 +136,7 @@ async function instradaImprese(request: Request, db: D1Database, utente: Utente,
   }
   if (p.length === 3 && p[2] === 'azioni' && metodo === 'POST') {
     const corpo = await leggiCorpo(request)
-    return rispostaJson(await eseguiAzioneImpresa(db, utente, id, corpo.tipo, corpo.dati))
+    return rispostaJson(await eseguiAzioneImpresa(db, utente, id, corpo.tipo, corpo.dati, corpo.versione))
   }
   throw new HttpErrore(404, 'Indirizzo non trovato')
 }

@@ -1,8 +1,8 @@
-import { formattaMo, formattaNumero, normalizzaOrti, regolamento } from './util'
+import { formattaData, formattaMo, formattaNumero, normalizzaOrti, regolamento } from './util'
 import { datiLivello } from './requisiti'
 import { righeContratti, contrattiMassimi } from './contratti'
 import { scadenzePatenti } from './licenze'
-import { sanzioniAperte, etichettaGravita, sospensioneGraveAttiva, segnalatoAllaCamera } from './sanzioni'
+import { descrizioneTermineLieve, sanzioniAperte, etichettaGravita, sospensioneGraveAttiva, segnalatoAllaCamera, termineSanzioneLieve } from './sanzioni'
 import { importoManutenzione, prossimaManutenzione } from './scadenze'
 import type { Impresa } from './tipi'
 
@@ -13,7 +13,7 @@ const RUOLO: Record<string, string> = {
 }
 
 /** Riepilogo dell'Impresa in Markdown, da copiare su Discord. */
-export function riepilogoDiscord(impresa: Impresa): string {
+export function riepilogoDiscord(impresa: Impresa, adesso: Date = new Date()): string {
   const l = datiLivello(impresa.livello)
   const mese = impresa.meseCorrente
   const out: string[] = []
@@ -87,12 +87,17 @@ export function riepilogoDiscord(impresa: Impresa): string {
   }
   const aperte = sanzioniAperte(impresa)
   for (const s of aperte) {
-    const termine =
-      s.gravita === 'lieve' && !s.regolarizzata
-        ? ` (da regolarizzare entro ${regolamento.sanzioni.lieve.giorniRegolarizzazione} giorni)`
-        : s.regolarizzata
-          ? ' (regolarizzata)'
-          : ' (da regolarizzare)'
+    let termine: string
+    if (s.gravita === 'lieve' && !s.regolarizzata) {
+      const fine = termineSanzioneLieve(s, adesso)
+      termine = fine?.scaduta
+        ? ` (⚠️ termine scaduto il ${formattaData(fine.dataScadenza)}: il master può trasformarla in Grave)`
+        : fine
+          ? ` (${descrizioneTermineLieve(s, adesso)})`
+          : ` (da regolarizzare entro ${regolamento.sanzioni.lieve.giorniRegolarizzazione} giorni)`
+    } else {
+      termine = s.regolarizzata ? ' (regolarizzata)' : ' (da regolarizzare)'
+    }
     out.push(`- ⚖️ Sanzione ${etichettaGravita(s.gravita)}: ${s.descrizione}${termine}`)
   }
   out.push('')

@@ -39,6 +39,12 @@ export function formattaPercentuale(valore: number): string {
   return `${formattaNumero(valore * 100, 0)}%`
 }
 
+/** Data locale italiana da una data ISO o da un oggetto Date. */
+export function formattaData(valore: string | Date): string {
+  const data = typeof valore === 'string' ? new Date(valore) : valore
+  return Number.isNaN(data.getTime()) ? '' : data.toLocaleDateString('it-IT')
+}
+
 /** Clona dati semplici (JSON): funziona anche con gli oggetti reattivi di Vue. */
 export function clona<T>(valore: T): T {
   return JSON.parse(JSON.stringify(valore)) as T

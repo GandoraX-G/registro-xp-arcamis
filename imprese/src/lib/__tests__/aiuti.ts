@@ -4,6 +4,7 @@ import type { Impresa } from '../tipi'
 export function contrattoTest(): Impresa {
   return {
     id: 'im-test',
+    versione: 1,
     nome: 'Impresa Test',
     settore: 'Commercio',
     livello: 1,

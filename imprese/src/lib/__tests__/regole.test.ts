@@ -17,7 +17,16 @@ import {
   impostaPatentiMaster,
 } from '../licenze'
 import { aggiungiApprendista, impostaOrto } from '../azioni'
-import { assegnaSanzione, sospensioneGraveAttiva, segnalatoAllaCamera, regolarizzaSanzione, trasformaSanzioneGrave } from '../sanzioni'
+import {
+  assegnaSanzione,
+  sospensioneGraveAttiva,
+  segnalatoAllaCamera,
+  regolarizzaSanzione,
+  trasformaSanzioneGrave,
+  termineSanzioneLieve,
+  testoTermineLieve,
+  descrizioneTermineLieve,
+} from '../sanzioni'
 import { creaAlleanza, creaJointVenture, ripartoJointVenture, erroriAlleanza, costoAlleanza } from '../alleanze'
 import { riepilogoDiscord } from '../discord'
 import type { Impresa, Sigla } from '../tipi'
@@ -498,6 +507,63 @@ describe('Sanzioni', () => {
     // Una sanzione già regolarizzata non si trasforma.
     const reg = regolarizzaSanzione(sanzionata, sanzionata.sanzioni[0].id).impresa
     expect(() => trasformaSanzioneGrave(reg, reg.sanzioni[0].id)).toThrow()
+  })
+
+  it('sanzione Lieve: registra la scadenza reale di 15 giorni e i giorni rimasti', () => {
+    const imp = impresaFondata({ meseFondazione: 1, meseCorrente: 4 })
+    const inizio = new Date('2027-01-02T10:00:00.000Z')
+    const esito = assegnaSanzione(imp, 'lieve', 'Registro non aggiornato', inizio)
+    const sanzione = esito.impresa.sanzioni[0]
+    const giorno = 24 * 60 * 60 * 1000
+    expect(sanzione.dataScadenza).toBe(new Date(inizio.getTime() + 15 * giorno).toISOString())
+
+    const fra5 = termineSanzioneLieve(sanzione, new Date(inizio.getTime() + 5 * giorno))
+    expect(fra5?.scaduta).toBe(false)
+    expect(fra5?.giorniRimasti).toBe(10)
+    expect(testoTermineLieve(fra5!)).toBe('10 giorni rimasti')
+    expect(descrizioneTermineLieve(sanzione, new Date(inizio.getTime() + 5 * giorno))).toContain('10 giorni rimasti')
+
+    const quasi = termineSanzioneLieve(sanzione, new Date(inizio.getTime() + 15 * giorno - 1000))
+    expect(quasi?.scaduta).toBe(false)
+    expect(quasi?.giorniRimasti).toBe(1)
+    expect(testoTermineLieve(quasi!)).toBe('1 giorno rimasto')
+
+    const oltre = termineSanzioneLieve(sanzione, new Date(inizio.getTime() + 17 * giorno))
+    expect(oltre?.scaduta).toBe(true)
+    expect(oltre?.giorniRimasti).toBe(0)
+    expect(testoTermineLieve(oltre!)).toBe('termine scaduto')
+    expect(descrizioneTermineLieve(sanzione, new Date(inizio.getTime() + 17 * giorno))).toContain('termine scaduto il')
+
+    const discordInTempo = riepilogoDiscord(esito.impresa, new Date(inizio.getTime() + 5 * giorno))
+    expect(discordInTempo).toContain('scade il')
+    expect(discordInTempo).toContain('10 giorni rimasti')
+    const discordScaduta = riepilogoDiscord(esito.impresa, new Date(inizio.getTime() + 16 * giorno))
+    expect(discordScaduta).toContain('termine scaduto')
+    expect(discordScaduta).toContain('trasformarla in Grave')
+
+    // Passando a Grave la scadenza della Lieve non serve più.
+    const grave = trasformaSanzioneGrave(esito.impresa, sanzione.id).impresa
+    expect(grave.sanzioni[0].dataScadenza).toBeUndefined()
+    expect(termineSanzioneLieve(grave.sanzioni[0], inizio)).toBeNull()
+
+    // Una sanzione Lieve vecchia, senza data, resta leggibile ma senza countdown.
+    const vecchia: Impresa = {
+      ...imp,
+      sanzioni: [
+        {
+          id: 'sn-vecchia',
+          gravita: 'lieve',
+          descrizione: 'Vecchia',
+          mese: 1,
+          regolarizzata: false,
+          meseInizioSospensione: null,
+          multaPagata: false,
+        },
+      ],
+    }
+    expect(termineSanzioneLieve(vecchia.sanzioni[0], inizio)).toBeNull()
+    expect(descrizioneTermineLieve(vecchia.sanzioni[0], inizio)).toBeNull()
+    expect(riepilogoDiscord(vecchia, inizio)).toContain('entro 15 giorni')
   })
 
   it('sanzione Grave: multa 200, contratti e affitti fermi per 3 mesi, soci segnalati alla Camera', () => {

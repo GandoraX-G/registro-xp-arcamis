@@ -3,6 +3,7 @@ import { computed, nextTick, onMounted, ref } from 'vue'
 import { caricaSessione, esci, sessione } from './store/sessione'
 import { useTour } from './composables/useTour'
 import { caricaTutto, messaggioErrore } from './store/stato'
+import { conflittoImpresa } from './store/api'
 import Login from './views/Login.vue'
 import Home from './views/Home.vue'
 import Fondazione from './views/Fondazione.vue'
@@ -87,6 +88,10 @@ async function disconnetti() {
 
 function apri(id: string) {
   vista.value = { nome: 'impresa', id }
+}
+
+function ricaricaPagina() {
+  window.location.reload()
 }
 
 const visteSemplici: Record<VistaSemplice, Vista> = {
@@ -219,6 +224,10 @@ const {
       </header>
 
       <div v-if="errore" class="avviso-box errore">{{ errore }}</div>
+      <div v-if="conflittoImpresa.attivo" class="avviso-box errore riga spuntata" role="alert">
+        <span>I dati dell'Impresa sono cambiati: ricarica la pagina prima di salvare.</span>
+        <button type="button" class="btn piccolo primario" @click="ricaricaPagina">Ricarica</button>
+      </div>
       <section v-if="caricamento" class="card"><p class="sub">Caricamento dei dati…</p></section>
       <Home v-else-if="vista.nome === 'home'" @apri="apri" @nuova="vista = { nome: 'fondazione' }" />
       <Fondazione v-else-if="vista.nome === 'fondazione'" @creata="apri" @annulla="vai('home')" />

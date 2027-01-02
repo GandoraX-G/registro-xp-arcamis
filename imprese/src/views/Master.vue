@@ -12,7 +12,16 @@ import {
   trovaImpresa,
 } from '../store/stato'
 import type { Collegamento, Giocatore, Gravita, Impresa } from '../lib/tipi'
-import { descrizioneGravita, esempiGravita, etichettaGravita, multaSanzione, segnalatoAllaCamera, sospensioneGraveAttiva } from '../lib/sanzioni'
+import {
+  descrizioneGravita,
+  descrizioneTermineLieve,
+  esempiGravita,
+  etichettaGravita,
+  multaSanzione,
+  segnalatoAllaCamera,
+  sospensioneGraveAttiva,
+  termineSanzioneLieve,
+} from '../lib/sanzioni'
 import { datiLivello, verificaUpgrade } from '../lib/requisiti'
 import { nuovoValoreCorrezione, type CampoCorrezione } from '../lib/azioni'
 import { formattaMo, regolamento } from '../lib/util'
@@ -51,12 +60,22 @@ watch(
 
 const selezionata = computed<Impresa | undefined>(() => trovaImpresa(selezioneId.value))
 const segnalate = computed(() => stato.imprese.filter((i) => segnalatoAllaCamera(i)))
+const sanzioniVista = computed(() =>
+  (selezionata.value?.sanzioni ?? []).map((sanzione) => ({ sanzione, termine: termineSanzioneLieve(sanzione) })),
+)
+const lieviScadute = computed(
+  () =>
+    sanzioniVista.value.filter(
+      (r) => r.sanzione.gravita === 'lieve' && !r.sanzione.regolarizzata && r.termine?.scaduta,
+    ).length,
+)
 
 /** Esegue un'azione del master, aggiorna l'Impresa e mostra gli avvisi. */
-async function eseguiMaster(fn: () => Promise<{ impresa: Impresa; avvisi: string[] }>, ok = 'Fatto.'): Promise<boolean> {
+async function eseguiMaster(fn: (versione: number) => Promise<{ impresa: Impresa; avvisi: string[] }>, ok = 'Fatto.'): Promise<boolean> {
+  if (!selezionata.value) return false
   pulisci()
   try {
-    const r = await fn()
+    const r = await fn(selezionata.value.versione)
     aggiornaImpresa(r.impresa)
     messaggio.value = r.avvisi.join(' · ') || ok
     return true
@@ -131,7 +150,7 @@ function togglePatente(socioId: string, sigla: string) {
 
 async function salvaPatenti(socioId: string) {
   if (!selezionata.value) return
-  await eseguiMaster(() => api.patenti(selezionata.value!.id, socioId, patentiSocio.value[socioId] ?? []))
+  await eseguiMaster((versione) => api.patenti(selezionata.value!.id, socioId, patentiSocio.value[socioId] ?? [], versione))
 }
 
 // --- Sanzioni ---
@@ -141,38 +160,38 @@ const gravitaLista: Gravita[] = ['lieve', 'grave', 'gravissima']
 
 async function assegna() {
   if (!selezionata.value) return
-  const ok = await eseguiMaster(() => api.sanzione(selezionata.value!.id, gravita.value, descrizione.value))
+  const ok = await eseguiMaster((versione) => api.sanzione(selezionata.value!.id, gravita.value, descrizione.value, versione))
   if (ok) descrizione.value = ''
 }
 
 function regolarizza(id: string) {
-  if (selezionata.value) void eseguiMaster(() => api.regolarizza(selezionata.value!.id, id))
+  if (selezionata.value) void eseguiMaster((versione) => api.regolarizza(selezionata.value!.id, id, versione))
 }
 
 function diventaGrave(id: string) {
   if (!selezionata.value) return
   if (!confirm('Trasformare questa sanzione Lieve in Grave? La multa diventa 200 Mo e contratti e affitti si fermano.')) return
-  void eseguiMaster(() => api.sanzioneGrave(selezionata.value!.id, id))
+  void eseguiMaster((versione) => api.sanzioneGrave(selezionata.value!.id, id, versione))
 }
 
 function pagaMulta(id: string) {
-  if (selezionata.value) void eseguiMaster(() => api.multa(selezionata.value!.id, id))
+  if (selezionata.value) void eseguiMaster((versione) => api.multa(selezionata.value!.id, id, versione))
 }
 
 // --- Impostazioni ---
 function setCamera(valore: boolean) {
-  if (selezionata.value) void eseguiMaster(() => api.impostazioni(selezionata.value!.id, { approvazioneCamera: valore }))
+  if (selezionata.value) void eseguiMaster((versione) => api.impostazioni(selezionata.value!.id, { approvazioneCamera: valore }, versione))
 }
 
 function setProduzioneFerma(valore: boolean) {
-  if (selezionata.value) void eseguiMaster(() => api.impostazioni(selezionata.value!.id, { produzioneFerma: valore }))
+  if (selezionata.value) void eseguiMaster((versione) => api.impostazioni(selezionata.value!.id, { produzioneFerma: valore }, versione))
 }
 
 async function salvaNote() {
   if (!selezionata.value) return
   pulisci()
   try {
-    const r = await api.impostazioni(selezionata.value.id, { noteMaster: noteMaster.value })
+    const r = await api.impostazioni(selezionata.value.id, { noteMaster: noteMaster.value }, selezionata.value.versione)
     aggiornaImpresa(r.impresa)
     mostra('Note private del master salvate.')
   } catch (e) {
@@ -200,8 +219,8 @@ const nuovoValore = computed(() =>
 
 async function applicaCorrezione() {
   if (!selezionata.value) return
-  const ok = await eseguiMaster(() =>
-    api.correzione(selezionata.value!.id, { campo: correzione.campo, delta: Number(correzione.delta) || 0, motivo: correzione.motivo }),
+  const ok = await eseguiMaster((versione) =>
+    api.correzione(selezionata.value!.id, { campo: correzione.campo, delta: Number(correzione.delta) || 0, motivo: correzione.motivo }, versione),
   )
   if (ok) {
     correzione.delta = 0
@@ -215,7 +234,7 @@ const motivoAnnullo = ref('')
 async function annullaChiusura() {
   if (!selezionata.value) return
   if (!confirm(`Annullare l'ultima chiusura dell'Impresa "${selezionata.value.nome}"? Si torna al mese precedente.`)) return
-  const ok = await eseguiMaster(() => api.annullaChiusura(selezionata.value!.id, motivoAnnullo.value))
+  const ok = await eseguiMaster((versione) => api.annullaChiusura(selezionata.value!.id, motivoAnnullo.value, versione))
   if (ok) motivoAnnullo.value = ''
 }
 
@@ -343,6 +362,7 @@ const ultimaChiusura = computed(() => {
       </div>
       <div class="riga spazio-sopra">
         <span v-if="selezionata.stato === 'sciolta'" class="badge ko">Sciolta</span>
+        <span v-if="lieviScadute" class="badge ko">Sanzioni Lievi scadute: {{ lieviScadute }}</span>
         <span v-if="sospensioneGraveAttiva(selezionata, selezionata.meseCorrente)" class="badge avviso">Contratti e affitti sospesi</span>
         <span v-if="selezionata.produzioneFerma" class="badge avviso">Produzione ferma</span>
         <span v-if="selezionata.meseRimedio !== null" class="badge avviso">Rimedio requisiti entro mese {{ selezionata.meseRimedio }}</span>
@@ -437,27 +457,30 @@ const ultimaChiusura = computed(() => {
 
     <section class="card">
       <h3>Sanzioni dell'Impresa</h3>
-      <p v-if="selezionata.sanzioni.length === 0" class="muto">Nessuna sanzione.</p>
-      <div v-for="s in selezionata.sanzioni" :key="s.id" class="card">
+      <p v-if="sanzioniVista.length === 0" class="muto">Nessuna sanzione.</p>
+      <div v-for="r in sanzioniVista" :key="r.sanzione.id" class="card">
         <div class="riga spuntata">
-          <span :class="['badge', s.gravita === 'lieve' ? 'avviso' : 'ko']">{{ etichettaGravita(s.gravita) }}</span>
-          <span class="piccolo muto">Mese {{ s.mese }}</span>
+          <span :class="['badge', r.sanzione.gravita === 'lieve' ? 'avviso' : 'ko']">{{ etichettaGravita(r.sanzione.gravita) }}</span>
+          <span class="piccolo muto">Mese {{ r.sanzione.mese }}</span>
         </div>
-        <strong>{{ s.descrizione }}</strong>
+        <strong>{{ r.sanzione.descrizione }}</strong>
         <div class="piccolo muto">
-          <template v-if="s.regolarizzata">Regolarizzata</template>
-          <template v-else-if="s.gravita !== 'gravissima'">Da regolarizzare</template>
+          <template v-if="r.sanzione.regolarizzata">Regolarizzata</template>
+          <template v-else-if="r.sanzione.gravita !== 'gravissima'">Da regolarizzare</template>
           <template v-else>Scioglimento e confisca già applicati</template>
-          <template v-if="s.gravita === 'lieve' && !s.regolarizzata">
-            · diventa Grave se non regolarizzata entro {{ regolamento.sanzioni.lieve.giorniRegolarizzazione }} giorni
+          <template v-if="r.sanzione.gravita === 'lieve' && !r.sanzione.regolarizzata">
+            · {{ descrizioneTermineLieve(r.sanzione) ?? `entro ${regolamento.sanzioni.lieve.giorniRegolarizzazione} giorni` }} · poi il master la trasforma in Grave
           </template>
-          <template v-if="multaSanzione(s) > 0"> · multa {{ formattaMo(multaSanzione(s)) }} da pagare</template>
-          <template v-else-if="s.gravita !== 'gravissima'"> · multa pagata</template>
+          <template v-if="multaSanzione(r.sanzione) > 0"> · multa {{ formattaMo(multaSanzione(r.sanzione)) }} da pagare</template>
+          <template v-else-if="r.sanzione.gravita !== 'gravissima'"> · multa pagata</template>
         </div>
-        <div class="riga spazio-sopra" v-if="s.gravita !== 'gravissima'">
-          <button v-if="!s.regolarizzata" class="btn piccolo primario" @click="regolarizza(s.id)">Regolarizza</button>
-          <button v-if="s.gravita === 'lieve' && !s.regolarizzata" class="btn piccolo pericolo" @click="diventaGrave(s.id)">Diventa Grave</button>
-          <button v-if="multaSanzione(s) > 0" class="btn piccolo" @click="pagaMulta(s.id)">Segna multa pagata</button>
+        <p v-if="r.termine?.scaduta" class="avviso-box errore spazio-sopra">
+          Termine scaduto: il master può trasformarla in Grave.
+        </p>
+        <div class="riga spazio-sopra" v-if="r.sanzione.gravita !== 'gravissima'">
+          <button v-if="!r.sanzione.regolarizzata" class="btn piccolo primario" @click="regolarizza(r.sanzione.id)">Regolarizza</button>
+          <button v-if="r.sanzione.gravita === 'lieve' && !r.sanzione.regolarizzata" class="btn piccolo pericolo" @click="diventaGrave(r.sanzione.id)">Diventa Grave</button>
+          <button v-if="multaSanzione(r.sanzione) > 0" class="btn piccolo" @click="pagaMulta(r.sanzione.id)">Segna multa pagata</button>
         </div>
       </div>
     </section>

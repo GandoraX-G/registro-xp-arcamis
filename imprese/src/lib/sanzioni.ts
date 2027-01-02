@@ -1,4 +1,4 @@
-import { arrotonda, clona, nuovoId, regolamento } from './util'
+import { arrotonda, clona, formattaData, nuovoId, regolamento } from './util'
 import { livelloMassimo } from './requisiti'
 import type { Gravita, Impresa, Sanzione } from './tipi'
 
@@ -33,6 +33,41 @@ export function sanzioniAperte(impresa: Impresa): Sanzione[] {
   return impresa.sanzioni.filter((s) => !s.regolarizzata && s.gravita !== 'gravissima')
 }
 
+const GIORNO_MS = 24 * 60 * 60 * 1000
+
+export interface TermineSanzioneLieve {
+  dataScadenza: Date
+  giorniRimasti: number
+  scaduta: boolean
+}
+
+/** Termine reale dei giorni di regolarizzazione di una sanzione Lieve. */
+export function termineSanzioneLieve(sanzione: Sanzione, adesso: Date = new Date()): TermineSanzioneLieve | null {
+  if (sanzione.gravita !== 'lieve' || !sanzione.dataScadenza) return null
+  const scadenza = new Date(sanzione.dataScadenza)
+  if (Number.isNaN(scadenza.getTime())) return null
+  const restante = scadenza.getTime() - adesso.getTime()
+  const scaduta = restante <= 0
+  return {
+    dataScadenza: scadenza,
+    giorniRimasti: scaduta ? 0 : Math.ceil(restante / GIORNO_MS),
+    scaduta,
+  }
+}
+
+export function testoTermineLieve(termine: TermineSanzioneLieve): string {
+  if (termine.scaduta) return 'termine scaduto'
+  return `${termine.giorniRimasti} ${termine.giorniRimasti === 1 ? 'giorno rimasto' : 'giorni rimasti'}`
+}
+
+/** Riga pronta per l'interfaccia: scadenza e giorni rimasti. */
+export function descrizioneTermineLieve(sanzione: Sanzione, adesso: Date = new Date()): string | null {
+  const termine = termineSanzioneLieve(sanzione, adesso)
+  if (!termine) return null
+  if (termine.scaduta) return `termine scaduto il ${formattaData(termine.dataScadenza)}`
+  return `scade il ${formattaData(termine.dataScadenza)} · ${testoTermineLieve(termine)}`
+}
+
 export function etichettaGravita(gravita: Gravita): string {
   if (gravita === 'lieve') return 'Lieve'
   if (gravita === 'grave') return 'Grave'
@@ -52,6 +87,7 @@ export function assegnaSanzione(
   impresa: Impresa,
   gravita: Gravita,
   descrizione: string,
+  adesso: Date = new Date(),
 ): { impresa: Impresa; avvisi: string[] } {
   if (impresa.stato !== 'attiva') throw new Error("L'Impresa è già sciolta")
   const mese = impresa.meseCorrente
@@ -86,11 +122,15 @@ export function assegnaSanzione(
   }
 
   if (gravita === 'lieve') {
+    const dataScadenza = new Date(
+      adesso.getTime() + regolamento.sanzioni.lieve.giorniRegolarizzazione * GIORNO_MS,
+    ).toISOString()
     copia.sanzioni.push({
       id: nuovoId('sn'),
       gravita,
       descrizione: descrizionePulita,
       mese,
+      dataScadenza,
       regolarizzata: false,
       meseInizioSospensione: null,
       multaPagata: false,
@@ -99,9 +139,11 @@ export function assegnaSanzione(
       id: nuovoId('ev'),
       mese,
       tipo: 'sanzione',
-      testo: `Sanzione LIEVE (${descrizionePulita}): multa ${regolamento.sanzioni.lieve.multa} ${regolamento.valuta}. Regolarizzare entro ${regolamento.sanzioni.lieve.giorniRegolarizzazione} giorni, altrimenti il master la trasforma in Grave`,
+      testo: `Sanzione LIEVE (${descrizionePulita}): multa ${regolamento.sanzioni.lieve.multa} ${regolamento.valuta}. Regolarizzare entro ${regolamento.sanzioni.lieve.giorniRegolarizzazione} giorni (scadenza ${formattaData(dataScadenza)}), altrimenti il master la trasforma in Grave`,
     })
-    avvisi.push(`Sanzione Lieve registrata: regolarizzare entro ${regolamento.sanzioni.lieve.giorniRegolarizzazione} giorni`)
+    avvisi.push(
+      `Sanzione Lieve registrata: regolarizzare entro ${regolamento.sanzioni.lieve.giorniRegolarizzazione} giorni (scadenza ${formattaData(dataScadenza)})`,
+    )
     return { impresa: copia, avvisi }
   }
 
@@ -137,6 +179,7 @@ export function trasformaSanzioneGrave(impresa: Impresa, sanzioneId: string): { 
   sanzione.gravita = 'grave'
   sanzione.meseInizioSospensione = mese
   sanzione.multaPagata = false
+  delete sanzione.dataScadenza
   const testo = `Sanzione Lieve non regolarizzata entro ${regolamento.sanzioni.lieve.giorniRegolarizzazione} giorni (${sanzione.descrizione}): diventa GRAVE. Multa ${regolamento.sanzioni.grave.multa} ${regolamento.valuta}, contratti e affitti fermi da subito per ${regolamento.sanzioni.grave.sospensioneMesi} mesi e fino alla regolarizzazione. Soci segnalati alla Camera`
   copia.storico.push({ id: nuovoId('ev'), mese, tipo: 'sanzione', testo })
   return { impresa: copia, avvisi: [testo] }

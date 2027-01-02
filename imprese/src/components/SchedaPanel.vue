@@ -3,10 +3,18 @@ import { computed, ref } from 'vue'
 import type { Impresa } from '../lib/tipi'
 import { azioneImpresa, esportaImpresa, messaggioErrore, nomeFile, scaricaTesto } from '../store/stato'
 import { datiLivello, livelloMassimo } from '../lib/requisiti'
-import { formattaMo, regolamento } from '../lib/util'
+import { formattaData, formattaMo, regolamento } from '../lib/util'
 import { scadenzePatenti } from '../lib/licenze'
 import { importoManutenzione, manutenzioniDaPagare, prossimaManutenzione, prossimoVersamentoTassa } from '../lib/scadenze'
-import { etichettaGravita, segnalatoAllaCamera, sospensioneGraveAttiva, multaSanzione, sanzioniAperte } from '../lib/sanzioni'
+import {
+  descrizioneTermineLieve,
+  etichettaGravita,
+  segnalatoAllaCamera,
+  sospensioneGraveAttiva,
+  multaSanzione,
+  sanzioniAperte,
+  termineSanzioneLieve,
+} from '../lib/sanzioni'
 import { riepilogoDiscord } from '../lib/discord'
 import { verificaBanco } from '../lib/banco'
 
@@ -39,7 +47,22 @@ const avvisi = computed(() => {
   if (i.produzioneFerma) out.push('Produzione ferma: rendite dei contratti a zero, Lavoro al Banco vietato.')
   if (i.cassa < 0) out.push(`Cassa negativa: ${formattaMo(i.cassa)}.`)
   for (const m of manutenzioniScadute.value) out.push(`Manutenzione scaduta nel mese ${m.meseScadenza}: da pagare o da segnalare al master (infrazione Lieve).`)
-  for (const s of sanzioniAperte(i)) out.push(`Sanzione ${etichettaGravita(s.gravita)} da regolarizzare: ${s.descrizione}.`)
+  for (const s of sanzioniAperte(i)) {
+    if (s.gravita === 'lieve') {
+      const termine = termineSanzioneLieve(s)
+      if (termine?.scaduta) {
+        out.push(
+          `Sanzione Lieve da regolarizzare: ${s.descrizione}. Termine scaduto il ${formattaData(termine.dataScadenza)}: il master può trasformarla in Grave.`,
+        )
+      } else if (termine) {
+        out.push(`Sanzione Lieve da regolarizzare: ${s.descrizione} (${descrizioneTermineLieve(s)}).`)
+      } else {
+        out.push(`Sanzione Lieve da regolarizzare: ${s.descrizione}.`)
+      }
+    } else {
+      out.push(`Sanzione ${etichettaGravita(s.gravita)} da regolarizzare: ${s.descrizione}.`)
+    }
+  }
   return out
 })
 
@@ -171,7 +194,7 @@ function esporta() {
           <template v-if="s.regolarizzata"> · regolarizzata</template>
           <template v-else-if="s.gravita !== 'gravissima'"> · da regolarizzare</template>
           <template v-if="s.gravita === 'lieve' && !s.regolarizzata">
-            · entro {{ regolamento.sanzioni.lieve.giorniRegolarizzazione }} giorni, poi il master la trasforma in Grave
+            · {{ descrizioneTermineLieve(s) ?? `entro ${regolamento.sanzioni.lieve.giorniRegolarizzazione} giorni` }}, poi il master la trasforma in Grave
           </template>
           <template v-if="multaSanzione(s) > 0"> · multa da pagare: {{ formattaMo(multaSanzione(s)) }}</template>
           <template v-else-if="s.gravita !== 'gravissima'"> · multa pagata</template>

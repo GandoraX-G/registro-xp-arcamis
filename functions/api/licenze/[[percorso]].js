@@ -353,6 +353,10 @@ function normalizzaOrti(valore) {
   if (!Number.isFinite(n)) return 0;
   return Math.max(0, Math.min(regolamento_default.orto.massimo, Math.trunc(n)));
 }
+function formattaData(valore) {
+  const data = typeof valore === "string" ? new Date(valore) : valore;
+  return Number.isNaN(data.getTime()) ? "" : data.toLocaleDateString("it-IT");
+}
 function clona(valore) {
   return JSON.parse(JSON.stringify(valore));
 }
@@ -712,6 +716,7 @@ function sospensioneGraveAttiva(impresa, mese) {
     (s) => s.gravita === "grave" && s.meseInizioSospensione !== null && mese >= s.meseInizioSospensione && (mese < s.meseInizioSospensione + durata || !s.regolarizzata)
   );
 }
+var GIORNO_MS = 24 * 60 * 60 * 1e3;
 function etichettaGravita(gravita) {
   if (gravita === "lieve") return "Lieve";
   if (gravita === "grave") return "Grave";
@@ -723,7 +728,7 @@ function descrizioneGravita(gravita) {
 function esempiGravita(gravita) {
   return [...regolamento_default.sanzioni[gravita].esempi];
 }
-function assegnaSanzione(impresa, gravita, descrizione) {
+function assegnaSanzione(impresa, gravita, descrizione, adesso = /* @__PURE__ */ new Date()) {
   if (impresa.stato !== "attiva") throw new Error("L'Impresa \xE8 gi\xE0 sciolta");
   const mese = impresa.meseCorrente;
   const copia = clona(impresa);
@@ -755,11 +760,15 @@ function assegnaSanzione(impresa, gravita, descrizione) {
     return { impresa: copia, avvisi };
   }
   if (gravita === "lieve") {
+    const dataScadenza = new Date(
+      adesso.getTime() + regolamento_default.sanzioni.lieve.giorniRegolarizzazione * GIORNO_MS
+    ).toISOString();
     copia.sanzioni.push({
       id: nuovoId("sn"),
       gravita,
       descrizione: descrizionePulita,
       mese,
+      dataScadenza,
       regolarizzata: false,
       meseInizioSospensione: null,
       multaPagata: false
@@ -768,9 +777,11 @@ function assegnaSanzione(impresa, gravita, descrizione) {
       id: nuovoId("ev"),
       mese,
       tipo: "sanzione",
-      testo: `Sanzione LIEVE (${descrizionePulita}): multa ${regolamento_default.sanzioni.lieve.multa} ${regolamento_default.valuta}. Regolarizzare entro ${regolamento_default.sanzioni.lieve.giorniRegolarizzazione} giorni, altrimenti il master la trasforma in Grave`
+      testo: `Sanzione LIEVE (${descrizionePulita}): multa ${regolamento_default.sanzioni.lieve.multa} ${regolamento_default.valuta}. Regolarizzare entro ${regolamento_default.sanzioni.lieve.giorniRegolarizzazione} giorni (scadenza ${formattaData(dataScadenza)}), altrimenti il master la trasforma in Grave`
     });
-    avvisi.push(`Sanzione Lieve registrata: regolarizzare entro ${regolamento_default.sanzioni.lieve.giorniRegolarizzazione} giorni`);
+    avvisi.push(
+      `Sanzione Lieve registrata: regolarizzare entro ${regolamento_default.sanzioni.lieve.giorniRegolarizzazione} giorni (scadenza ${formattaData(dataScadenza)})`
+    );
     return { impresa: copia, avvisi };
   }
   copia.sanzioni.push({
@@ -803,6 +814,7 @@ function trasformaSanzioneGrave(impresa, sanzioneId) {
   sanzione.gravita = "grave";
   sanzione.meseInizioSospensione = mese;
   sanzione.multaPagata = false;
+  delete sanzione.dataScadenza;
   const testo2 = `Sanzione Lieve non regolarizzata entro ${regolamento_default.sanzioni.lieve.giorniRegolarizzazione} giorni (${sanzione.descrizione}): diventa GRAVE. Multa ${regolamento_default.sanzioni.grave.multa} ${regolamento_default.valuta}, contratti e affitti fermi da subito per ${regolamento_default.sanzioni.grave.sospensioneMesi} mesi e fino alla regolarizzazione. Soci segnalati alla Camera`;
   copia.storico.push({ id: nuovoId("ev"), mese, tipo: "sanzione", testo: testo2 });
   return { impresa: copia, avvisi: [testo2] };
@@ -1470,11 +1482,19 @@ function leggiVoci(valore, nome) {
   });
 }
 
+// src/lib/versione.ts
+var MESSAGGIO_CONFLITTO_IMPRESA = "I dati dell'Impresa sono cambiati: ricarica la pagina prima di salvare.";
+function versioneImpresa(impresa) {
+  const n = Math.trunc(Number(impresa.versione));
+  return Number.isFinite(n) && n >= 1 ? n : 1;
+}
+
 // src/server/imprese.ts
 function parseImpresa(riga) {
   try {
     const impresa = JSON.parse(riga.dati);
     impresa.orto = normalizzaOrti(impresa.orto);
+    impresa.versione = versioneImpresa(impresa);
     return impresa;
   } catch {
     throw new HttpErrore(500, "I dati dell'Impresa non sono leggibili");
@@ -1497,12 +1517,30 @@ async function impresaAccessibile(db, utente, impresaId) {
   }
   return riga;
 }
-async function salvaImpresa(db, id, impresa, noteMaster) {
+function leggiVersione(valore) {
+  const n = typeof valore === "number" ? valore : Number(valore);
+  if (!Number.isInteger(n) || n < 1) {
+    throw new HttpErrore(400, "Versione dell'Impresa mancante: ricarica la pagina prima di salvare.");
+  }
+  return n;
+}
+async function salvaImpresa(db, id, impresa, versioneAttesa, noteMaster, datiPrima) {
+  if (versioneImpresa(impresa) !== versioneAttesa) throw new HttpErrore(409, MESSAGGIO_CONFLITTO_IMPRESA);
+  impresa.versione = versioneAttesa + 1;
   const ora = (/* @__PURE__ */ new Date()).toISOString();
-  if (noteMaster === void 0) {
-    await esegui(db, "UPDATE imprese SET dati = ?, aggiornata_il = ? WHERE id = ?", JSON.stringify(impresa), ora, id);
-  } else {
-    await esegui(db, "UPDATE imprese SET dati = ?, note_master = ?, aggiornata_il = ? WHERE id = ?", JSON.stringify(impresa), noteMaster, ora, id);
+  if (datiPrima === void 0) {
+    if (noteMaster === void 0) {
+      await esegui(db, "UPDATE imprese SET dati = ?, aggiornata_il = ? WHERE id = ?", JSON.stringify(impresa), ora, id);
+    } else {
+      await esegui(db, "UPDATE imprese SET dati = ?, note_master = ?, aggiornata_il = ? WHERE id = ?", JSON.stringify(impresa), noteMaster, ora, id);
+    }
+    return;
+  }
+  const risultato = noteMaster === void 0 ? await db.prepare("UPDATE imprese SET dati = ?, aggiornata_il = ? WHERE id = ? AND dati = ?").bind(JSON.stringify(impresa), ora, id, datiPrima).run() : await db.prepare("UPDATE imprese SET dati = ?, note_master = ?, aggiornata_il = ? WHERE id = ? AND dati = ?").bind(JSON.stringify(impresa), noteMaster, ora, id, datiPrima).run();
+  const cambiate = Number(risultato?.meta?.changes ?? 0);
+  if (cambiate !== 1) {
+    impresa.versione = versioneAttesa;
+    throw new HttpErrore(409, MESSAGGIO_CONFLITTO_IMPRESA);
   }
 }
 async function impreseVisibili(db, utente) {
@@ -1529,13 +1567,15 @@ async function registraAzione(db, voce) {
   );
 }
 var AZIONI_GIOCATORE_AMMESSE = new Set(AZIONI_GIOCATORE);
-async function eseguiAzioneImpresa(db, utente, impresaId, tipo, dati) {
+async function eseguiAzioneImpresa(db, utente, impresaId, tipo, dati, versione) {
   if (typeof tipo !== "string" || !AZIONI_GIOCATORE_AMMESSE.has(tipo)) throw new HttpErrore(400, `Azione sconosciuta: ${String(tipo)}`);
+  const versioneAttesa = leggiVersione(versione);
   const riga = await impresaAccessibile(db, utente, impresaId);
   const impresa = parseImpresa(riga);
+  if (impresa.versione !== versioneAttesa) throw new HttpErrore(409, MESSAGGIO_CONFLITTO_IMPRESA);
   const statoPrima = riga.dati;
   const esito = applicaAzione(impresa, tipo, dati ?? {});
-  await salvaImpresa(db, impresaId, esito.impresa);
+  await salvaImpresa(db, impresaId, esito.impresa, versioneAttesa, void 0, riga.dati);
   if (tipo === "chiudiMese" && esito.risultato) {
     await esegui(
       db,
@@ -1565,6 +1605,7 @@ function normalizzaImpresa(grezza) {
   if (typeof i.nome !== "string" || i.nome.trim() === "") throw new Error("File JSON non valido: un'Impresa non ha il nome");
   return {
     id: typeof i.id === "string" && i.id ? i.id : nuovoId("im"),
+    versione: Math.max(1, Math.trunc(numero2(i.versione, 1))),
     nome: i.nome,
     settore: typeof i.settore === "string" ? i.settore : "",
     livello: Math.min(livelloMassimo(), Math.max(1, Math.trunc(numero2(i.livello, 1)))),
@@ -1645,11 +1686,13 @@ async function impostaCollegamenti(db, impresaId, corpo) {
   }
   return leggiCollegamenti(db, impresaId);
 }
-async function applicaMaster(db, master, impresaId, azione, fn, noteMaster) {
+async function applicaMaster(db, master, impresaId, azione, fn, versione, noteMaster) {
+  const versioneAttesa = leggiVersione(versione);
   const riga = await impresaAccessibile(db, master, impresaId);
   const impresa = parseImpresa(riga);
+  if (impresa.versione !== versioneAttesa) throw new HttpErrore(409, MESSAGGIO_CONFLITTO_IMPRESA);
   const esito = fn(impresa);
-  await salvaImpresa(db, impresaId, esito.impresa, noteMaster);
+  await salvaImpresa(db, impresaId, esito.impresa, versioneAttesa, noteMaster, riga.dati);
   await registraAzione(db, { impresaId, utente: master, mese: impresa.meseCorrente, azione, dettagli: { avvisi: esito.avvisi } });
   return { impresa: esito.impresa, avvisi: esito.avvisi };
 }
@@ -1662,26 +1705,35 @@ async function masterSanzione(db, master, impresaId, corpo) {
     master,
     impresaId,
     "master:assegnaSanzione",
-    (impresa) => assegnaSanzione(impresa, gravita, descrizione || descrizioneGravita(gravita))
+    (impresa) => assegnaSanzione(impresa, gravita, descrizione || descrizioneGravita(gravita)),
+    corpo.versione
   );
 }
-async function masterRegolarizza(db, master, impresaId, sanzioneId) {
-  return applicaMaster(db, master, impresaId, "master:regolarizzaSanzione", (impresa) => regolarizzaSanzione(impresa, sanzioneId));
+async function masterRegolarizza(db, master, impresaId, sanzioneId, versione) {
+  return applicaMaster(db, master, impresaId, "master:regolarizzaSanzione", (impresa) => regolarizzaSanzione(impresa, sanzioneId), versione);
 }
-async function masterSanzioneGrave(db, master, impresaId, sanzioneId) {
+async function masterSanzioneGrave(db, master, impresaId, sanzioneId, versione) {
   return applicaMaster(
     db,
     master,
     impresaId,
     "master:trasformaSanzioneGrave",
-    (impresa) => trasformaSanzioneGrave(impresa, sanzioneId)
+    (impresa) => trasformaSanzioneGrave(impresa, sanzioneId),
+    versione
   );
 }
-async function masterMulta(db, master, impresaId, sanzioneId) {
-  return applicaMaster(db, master, impresaId, "master:segnaMultaPagata", (impresa) => {
-    if (!impresa.sanzioni.some((s) => s.id === sanzioneId)) throw new Error("Sanzione non trovata");
-    return { impresa: segnaMultaPagata(impresa, sanzioneId), avvisi: ["Multa segnata come pagata"] };
-  });
+async function masterMulta(db, master, impresaId, sanzioneId, versione) {
+  return applicaMaster(
+    db,
+    master,
+    impresaId,
+    "master:segnaMultaPagata",
+    (impresa) => {
+      if (!impresa.sanzioni.some((s) => s.id === sanzioneId)) throw new Error("Sanzione non trovata");
+      return { impresa: segnaMultaPagata(impresa, sanzioneId), avvisi: ["Multa segnata come pagata"] };
+    },
+    versione
+  );
 }
 async function masterImpostazioni(db, master, impresaId, corpo) {
   let noteMaster;
@@ -1697,16 +1749,20 @@ async function masterImpostazioni(db, master, impresaId, corpo) {
   for (const a of daApplicare) {
     if (typeof a.valore !== "boolean") throw new HttpErrore(400, `Il campo ${a.chiave} deve essere s\xEC o no`);
   }
+  const versioneAttesa = leggiVersione(corpo.versione);
   const riga = await impresaAccessibile(db, master, impresaId);
   let impresa = parseImpresa(riga);
+  if (impresa.versione !== versioneAttesa) throw new HttpErrore(409, MESSAGGIO_CONFLITTO_IMPRESA);
   const avvisi = [];
   for (const a of daApplicare) {
     const esito = a.fn(impresa, a.valore);
     impresa = esito.impresa;
     avvisi.push(...esito.avvisi);
+  }
+  await salvaImpresa(db, impresaId, impresa, versioneAttesa, noteMaster, riga.dati);
+  for (const a of daApplicare) {
     await registraAzione(db, { impresaId, utente: master, mese: impresa.meseCorrente, azione: `master:${a.chiave}`, dettagli: { valore: a.valore } });
   }
-  await salvaImpresa(db, impresaId, impresa, noteMaster);
   if (azioni.length && daApplicare.length === 0 && noteMaster !== void 0) {
     await registraAzione(db, { impresaId, utente: master, mese: impresa.meseCorrente, azione: "master:note", dettagli: {} });
   }
@@ -1723,18 +1779,28 @@ async function masterPatenti(db, master, impresaId, corpo) {
     master,
     impresaId,
     "master:impostaPatenti",
-    (impresa) => impostaPatentiMaster(impresa, socioId, corpo.patenti)
+    (impresa) => impostaPatentiMaster(impresa, socioId, corpo.patenti),
+    corpo.versione
   );
 }
 async function masterCorrezione(db, master, impresaId, corpo) {
   const campo = typeof corpo.campo === "string" ? corpo.campo : "";
   const delta = Number(corpo.delta);
   const motivo = typeof corpo.motivo === "string" ? corpo.motivo : "";
-  return applicaMaster(db, master, impresaId, "master:correzione", (impresa) => correzioneMaster(impresa, campo, delta, motivo));
+  return applicaMaster(
+    db,
+    master,
+    impresaId,
+    "master:correzione",
+    (impresa) => correzioneMaster(impresa, campo, delta, motivo),
+    corpo.versione
+  );
 }
 async function masterAnnullaChiusura(db, master, impresaId, corpo) {
+  const versioneAttesa = leggiVersione(corpo.versione);
   const riga = await impresaAccessibile(db, master, impresaId);
   const impresa = parseImpresa(riga);
+  if (impresa.versione !== versioneAttesa) throw new HttpErrore(409, MESSAGGIO_CONFLITTO_IMPRESA);
   const ultima = await una(
     db,
     "SELECT mese, stato_prima FROM chiusure WHERE impresa_id = ? ORDER BY mese DESC LIMIT 1",
@@ -1752,7 +1818,8 @@ async function masterAnnullaChiusura(db, master, impresaId, corpo) {
   }
   const motivo = typeof corpo.motivo === "string" ? corpo.motivo.trim().slice(0, 500) : "";
   const ripristinata = eventoAnnullamento(prima, ultima.mese, motivo);
-  await salvaImpresa(db, impresaId, ripristinata);
+  ripristinata.versione = impresa.versione;
+  await salvaImpresa(db, impresaId, ripristinata, versioneAttesa, void 0, riga.dati);
   await esegui(db, "DELETE FROM chiusure WHERE impresa_id = ? AND mese = ?", impresaId, ultima.mese);
   await registraAzione(db, {
     impresaId,
@@ -1984,6 +2051,7 @@ function creaImpresa(input) {
   const bonus = Number.isFinite(input.bonusCompetenza) ? Math.max(0, Math.trunc(input.bonusCompetenza)) : 0;
   const impresa = {
     id: nuovoId("im"),
+    versione: 1,
     nome: input.nome.trim(),
     settore: input.settore.trim(),
     livello: 1,
@@ -2084,13 +2152,16 @@ async function instradaMaster(request, db, utente, p, metodo) {
       return rispostaJson(await masterSanzione(db, utente, id, await leggiCorpo(request)));
     }
     if (p.length === 5 && p[2] === "sanzioni" && p[4] === "regolarizza" && metodo === "POST") {
-      return rispostaJson(await masterRegolarizza(db, utente, id, p[3]));
+      const corpo = await leggiCorpo(request);
+      return rispostaJson(await masterRegolarizza(db, utente, id, p[3], corpo.versione));
     }
     if (p.length === 5 && p[2] === "sanzioni" && p[4] === "grave" && metodo === "POST") {
-      return rispostaJson(await masterSanzioneGrave(db, utente, id, p[3]));
+      const corpo = await leggiCorpo(request);
+      return rispostaJson(await masterSanzioneGrave(db, utente, id, p[3], corpo.versione));
     }
     if (p.length === 5 && p[2] === "sanzioni" && p[4] === "multa" && metodo === "POST") {
-      return rispostaJson(await masterMulta(db, utente, id, p[3]));
+      const corpo = await leggiCorpo(request);
+      return rispostaJson(await masterMulta(db, utente, id, p[3], corpo.versione));
     }
     if (p.length === 3 && p[2] === "impostazioni" && metodo === "PATCH") {
       return rispostaJson(await masterImpostazioni(db, utente, id, await leggiCorpo(request)));
@@ -2120,7 +2191,7 @@ async function instradaImprese(request, db, utente, p, metodo) {
   }
   if (p.length === 3 && p[2] === "azioni" && metodo === "POST") {
     const corpo = await leggiCorpo(request);
-    return rispostaJson(await eseguiAzioneImpresa(db, utente, id, corpo.tipo, corpo.dati));
+    return rispostaJson(await eseguiAzioneImpresa(db, utente, id, corpo.tipo, corpo.dati, corpo.versione));
   }
   throw new HttpErrore(404, "Indirizzo non trovato");
 }

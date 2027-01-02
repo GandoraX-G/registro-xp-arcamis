@@ -8,6 +8,7 @@ export function normalizzaImpresa(grezza: unknown): Impresa {
   if (typeof i.nome !== 'string' || i.nome.trim() === '') throw new Error("File JSON non valido: un'Impresa non ha il nome")
   return {
     id: typeof i.id === 'string' && i.id ? i.id : nuovoId('im'),
+    versione: Math.max(1, Math.trunc(numero(i.versione, 1))),
     nome: i.nome,
     settore: typeof i.settore === 'string' ? i.settore : '',
     livello: Math.min(livelloMassimo(), Math.max(1, Math.trunc(numero(i.livello, 1)))),

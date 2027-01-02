@@ -1,6 +1,6 @@
 import { reactive } from 'vue'
 import type { Alleanza, Impresa, JointVenture } from '../lib/tipi'
-import { api, ApiErrore, type RispostaAzione } from './api'
+import { api, ApiErrore, azzeraConflitto, type RispostaAzione } from './api'
 
 export const stato = reactive<{
   imprese: Impresa[]
@@ -14,6 +14,7 @@ export function messaggioErrore(e: unknown): string {
 }
 
 export function reimpostaStato(): void {
+  azzeraConflitto()
   stato.imprese = []
   stato.alleanze = []
   stato.jointVenture = []
@@ -56,7 +57,8 @@ export function rimuoviImpresaDalloStato(id: string): void {
 
 /** Invia un'azione al server e aggiorna l'Impresa nello stato. */
 export async function azioneImpresa(id: string, tipo: string, dati: Record<string, unknown> = {}): Promise<RispostaAzione> {
-  const r = await api.azione(id, tipo, dati)
+  const versione = trovaImpresa(id)?.versione ?? 1
+  const r = await api.azione(id, tipo, dati, versione)
   aggiornaImpresa(r.impresa)
   return r
 }

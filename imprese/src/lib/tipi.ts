@@ -56,6 +56,8 @@ export interface Sanzione {
   gravita: Gravita
   descrizione: string
   mese: number
+  /** Data e ora ISO di scadenza dei giorni di regolarizzazione (solo Lieve, assente nelle sanzioni vecchie). */
+  dataScadenza?: string | null
   regolarizzata: boolean
   /** Primo mese di sospensione (solo Grave): contratti e affitti fermi. */
   meseInizioSospensione: number | null
@@ -114,6 +116,8 @@ export interface Evento {
 
 export interface Impresa {
   id: string
+  /** Versione dei dati: aumenta a ogni salvataggio, per evitare di sovrascrivere modifiche altrui. */
+  versione: number
   nome: string
   settore: string
   livello: number

@@ -1,5 +1,7 @@
+import { reactive } from 'vue'
 import type { Alleanza, Collegamento, Giocatore, Impresa, JointVenture, Partecipante, PartecipanteJV, Utente } from '../lib/tipi'
 import type { RisultatoChiusura } from '../lib/chiusuraMese'
+import { MESSAGGIO_CONFLITTO_IMPRESA } from '../lib/versione'
 
 // L'app vive sotto /imprese/ e parla con la Pages Function /api/licenze/...
 // La sessione è quella del Registro: il login e gli account si gestiscono da lì.
@@ -12,6 +14,13 @@ export class ApiErrore extends Error {
   ) {
     super(messaggio)
   }
+}
+
+/** Vero quando un salvataggio è stato rifiutato perché i dati erano cambiati. */
+export const conflittoImpresa = reactive({ attivo: false })
+
+export function azzeraConflitto(): void {
+  conflittoImpresa.attivo = false
 }
 
 let gestore401: (() => void) | null = null
@@ -47,6 +56,7 @@ async function richiesta<T>(
   }
   if (!risposta.ok) {
     const messaggio = (dati as { errore?: string } | null)?.errore ?? `Richiesta non riuscita (${risposta.status})`
+    if (risposta.status === 409 && messaggio === MESSAGGIO_CONFLITTO_IMPRESA) conflittoImpresa.attivo = true
     if (risposta.status === 401 && !opzioni.esente401) gestore401?.()
     throw new ApiErrore(risposta.status, messaggio)
   }
@@ -86,8 +96,8 @@ export const api = {
   // Imprese (giocatore e master)
   imprese: () => richiesta<{ imprese: Impresa[] }>('GET', `${BASE}/imprese`),
   impresa: (id: string) => richiesta<RispostaImpresa>('GET', `${BASE}/imprese/${encodeURIComponent(id)}`),
-  azione: (id: string, tipo: string, dati: Record<string, unknown> = {}) =>
-    richiesta<RispostaAzione>('POST', `${BASE}/imprese/${encodeURIComponent(id)}/azioni`, { tipo, dati }),
+  azione: (id: string, tipo: string, dati: Record<string, unknown> = {}, versione: number) =>
+    richiesta<RispostaAzione>('POST', `${BASE}/imprese/${encodeURIComponent(id)}/azioni`, { tipo, dati, versione }),
   creaImpresa: (input: {
     nome: string
     settore: string
@@ -108,34 +118,34 @@ export const api = {
 
   // Solo master
   giocatori: () => richiesta<{ giocatori: Giocatore[] }>('GET', `${BASE}/master/giocatori`),
-  sanzione: (impresaId: string, gravita: string, descrizione: string) =>
-    richiesta<RispostaAzione>('POST', `${BASE}/master/imprese/${encodeURIComponent(impresaId)}/sanzioni`, { gravita, descrizione }),
-  regolarizza: (impresaId: string, sanzioneId: string) =>
+  sanzione: (impresaId: string, gravita: string, descrizione: string, versione: number) =>
+    richiesta<RispostaAzione>('POST', `${BASE}/master/imprese/${encodeURIComponent(impresaId)}/sanzioni`, { gravita, descrizione, versione }),
+  regolarizza: (impresaId: string, sanzioneId: string, versione: number) =>
     richiesta<RispostaAzione>(
       'POST',
       `${BASE}/master/imprese/${encodeURIComponent(impresaId)}/sanzioni/${encodeURIComponent(sanzioneId)}/regolarizza`,
-      {},
+      { versione },
     ),
-  sanzioneGrave: (impresaId: string, sanzioneId: string) =>
+  sanzioneGrave: (impresaId: string, sanzioneId: string, versione: number) =>
     richiesta<RispostaAzione>(
       'POST',
       `${BASE}/master/imprese/${encodeURIComponent(impresaId)}/sanzioni/${encodeURIComponent(sanzioneId)}/grave`,
-      {},
+      { versione },
     ),
-  multa: (impresaId: string, sanzioneId: string) =>
+  multa: (impresaId: string, sanzioneId: string, versione: number) =>
     richiesta<RispostaAzione>(
       'POST',
       `${BASE}/master/imprese/${encodeURIComponent(impresaId)}/sanzioni/${encodeURIComponent(sanzioneId)}/multa`,
-      {},
+      { versione },
     ),
-  impostazioni: (impresaId: string, corpo: { approvazioneCamera?: boolean; produzioneFerma?: boolean; noteMaster?: string }) =>
-    richiesta<RispostaAzione>('PATCH', `${BASE}/master/imprese/${encodeURIComponent(impresaId)}/impostazioni`, corpo),
-  correzione: (impresaId: string, corpo: { campo: string; delta: number; motivo: string }) =>
-    richiesta<RispostaAzione>('POST', `${BASE}/master/imprese/${encodeURIComponent(impresaId)}/correzioni`, corpo),
-  patenti: (impresaId: string, socioId: string, patenti: string[]) =>
-    richiesta<RispostaAzione>('PUT', `${BASE}/master/imprese/${encodeURIComponent(impresaId)}/patenti`, { socioId, patenti }),
-  annullaChiusura: (impresaId: string, motivo: string) =>
-    richiesta<RispostaAzione>('POST', `${BASE}/master/imprese/${encodeURIComponent(impresaId)}/chiusure/annulla`, { motivo }),
+  impostazioni: (impresaId: string, corpo: { approvazioneCamera?: boolean; produzioneFerma?: boolean; noteMaster?: string }, versione: number) =>
+    richiesta<RispostaAzione>('PATCH', `${BASE}/master/imprese/${encodeURIComponent(impresaId)}/impostazioni`, { ...corpo, versione }),
+  correzione: (impresaId: string, corpo: { campo: string; delta: number; motivo: string }, versione: number) =>
+    richiesta<RispostaAzione>('POST', `${BASE}/master/imprese/${encodeURIComponent(impresaId)}/correzioni`, { ...corpo, versione }),
+  patenti: (impresaId: string, socioId: string, patenti: string[], versione: number) =>
+    richiesta<RispostaAzione>('PUT', `${BASE}/master/imprese/${encodeURIComponent(impresaId)}/patenti`, { socioId, patenti, versione }),
+  annullaChiusura: (impresaId: string, motivo: string, versione: number) =>
+    richiesta<RispostaAzione>('POST', `${BASE}/master/imprese/${encodeURIComponent(impresaId)}/chiusure/annulla`, { motivo, versione }),
   collegamenti: (impresaId: string, collegamenti: { utenteId: string; socioId: string }[]) =>
     richiesta<{ collegamenti: Collegamento[] }>('PUT', `${BASE}/master/imprese/${encodeURIComponent(impresaId)}/giocatori`, { collegamenti }),
   eliminaImpresa: (impresaId: string) =>

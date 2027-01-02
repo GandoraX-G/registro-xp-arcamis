@@ -18,18 +18,43 @@ interface Risposta {
   dati: any
 }
 
+async function versioneImpresaDaDb(percorso: string): Promise<number | undefined> {
+  const match = percorso.match(/^\/(?:master\/)?imprese\/([^/]+)/)
+  if (!match) return undefined
+  const riga = await una<{ dati: string }>(db(), 'SELECT dati FROM imprese WHERE id = ?', decodeURIComponent(match[1]))
+  if (!riga) return undefined
+  try {
+    const versione = Math.trunc(Number((JSON.parse(riga.dati) as { versione?: unknown }).versione))
+    return Number.isFinite(versione) && versione >= 1 ? versione : 1
+  } catch {
+    return 1
+  }
+}
+
 async function chiama(
   metodo: string,
   percorso: string,
   opzioni: { corpo?: unknown; cookie?: string } = {},
 ): Promise<Risposta> {
+  let corpo = opzioni.corpo
+  // In tutti i test delle Imprese la versione parte da quella attuale, come farebbe il browser.
+  // I test sul conflitto passano una versione esplicita e non vengono toccati.
+  if (metodo !== 'GET' && metodo !== 'DELETE' && !percorso.endsWith('/giocatori') && !percorso.startsWith('/alleanze')) {
+    const versione = await versioneImpresaDaDb(percorso)
+    if (versione !== undefined) {
+      const oggetto =
+        corpo && typeof corpo === 'object' && !Array.isArray(corpo) ? { ...(corpo as Record<string, unknown>) } : {}
+      if (oggetto.versione === undefined) oggetto.versione = versione
+      corpo = oggetto
+    }
+  }
   const headers = new Headers()
-  if (opzioni.corpo !== undefined) headers.set('Content-Type', 'application/json')
+  if (corpo !== undefined) headers.set('Content-Type', 'application/json')
   if (opzioni.cookie) headers.set('Cookie', opzioni.cookie)
   const request = new Request('https://arcamis-register.pages.dev' + PREFISSO + percorso, {
     method: metodo,
     headers,
-    body: opzioni.corpo === undefined ? undefined : JSON.stringify(opzioni.corpo),
+    body: corpo === undefined ? undefined : JSON.stringify(corpo),
   })
   const envApi: Env = { DB: db() }
   const risposta = await gestisci(request, envApi)
@@ -449,6 +474,9 @@ describe('Funzioni del master', () => {
     expect(sanzione.stato).toBe(200)
     const sanzioneId = sanzione.dati.impresa.sanzioni[0].id as string
     expect(sanzione.dati.impresa.sanzioni[0].multaPagata).toBe(false)
+    const scadenza = Date.parse(sanzione.dati.impresa.sanzioni[0].dataScadenza)
+    expect(scadenza).not.toBeNaN()
+    expect(Math.abs(scadenza - (Date.now() + 15 * 24 * 60 * 60 * 1000))).toBeLessThan(60 * 1000)
 
     const multa = await chiama('POST', `/master/imprese/${impresa.id}/sanzioni/${sanzioneId}/multa`, { cookie: cookieAdmin })
     expect(multa.dati.impresa.sanzioni[0].multaPagata).toBe(true)
@@ -589,6 +617,52 @@ describe('Funzioni del master', () => {
     // giocatore3 non era collegata: resta senza accesso.
     const estranea = await chiama('GET', `/imprese/${impresa.id}`, { cookie: cookieViewer2 })
     expect(estranea.stato).toBe(403)
+  })
+
+  it("versione dell'Impresa: rifiuta il salvataggio se i dati sono cambiati", async () => {
+    const impresa = await fonda(cookieEditor)
+    expect(impresa.versione).toBe(1)
+
+    // Il primo master salva con la versione 1: l'Impresa passa alla versione 2.
+    const primo = await chiama('POST', `/master/imprese/${impresa.id}/sanzioni`, {
+      cookie: cookieAdmin,
+      corpo: { gravita: 'lieve', descrizione: 'Prima modifica', versione: 1 },
+    })
+    expect(primo.stato).toBe(200)
+    expect(primo.dati.impresa.versione).toBe(2)
+
+    // Il secondo master ha ancora la versione 1: il salvataggio viene rifiutato senza modifiche.
+    const secondo = await chiama('POST', `/master/imprese/${impresa.id}/sanzioni`, {
+      cookie: cookieAdmin,
+      corpo: { gravita: 'grave', descrizione: 'Seconda modifica', versione: 1 },
+    })
+    expect(secondo.stato).toBe(409)
+    expect(secondo.dati.errore).toContain('ricarica')
+    const dopo = await chiama('GET', `/imprese/${impresa.id}`, { cookie: cookieAdmin })
+    expect(dopo.dati.impresa.versione).toBe(2)
+    expect(dopo.dati.impresa.sanzioni).toHaveLength(1)
+    expect(dopo.dati.impresa.sanzioni[0].gravita).toBe('lieve')
+
+    // Anche un'azione del giocatore con versione vecchia viene rifiutata.
+    const azioneVecchia = await chiama('POST', `/imprese/${impresa.id}/azioni`, {
+      cookie: cookieEditor,
+      corpo: { tipo: 'impostaOrto', dati: { attivo: true }, versione: 1 },
+    })
+    expect(azioneVecchia.stato).toBe(409)
+    const azioneOk = await chiama('POST', `/imprese/${impresa.id}/azioni`, {
+      cookie: cookieEditor,
+      corpo: { tipo: 'impostaOrto', dati: { attivo: true }, versione: 2 },
+    })
+    expect(azioneOk.stato).toBe(200)
+    expect(azioneOk.dati.impresa.versione).toBe(3)
+    expect(azioneOk.dati.impresa.orto).toBe(1)
+
+    // Versione mancante o non valida: 400.
+    const senzaVersione = await chiama('POST', `/master/imprese/${impresa.id}/sanzioni`, {
+      cookie: cookieAdmin,
+      corpo: { gravita: 'lieve', descrizione: 'Senza versione', versione: 0 },
+    })
+    expect(senzaVersione.stato).toBe(400)
   })
 })
 
