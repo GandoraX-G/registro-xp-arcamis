@@ -279,6 +279,38 @@ describe('Azioni di gioco tramite API', () => {
     expect(dopo.dati.impresa.cassa).toBe(impresa.cassa)
   })
 
+  it('orti e rinnovo patente: azioni e annullo passano dall API', async () => {
+    const impresa = await fonda(cookieEditor)
+    const attiva = await chiama('POST', `/imprese/${impresa.id}/azioni`, {
+      cookie: cookieEditor,
+      corpo: { tipo: 'impostaOrto', dati: { attivo: true } },
+    })
+    expect(attiva.stato).toBe(200)
+    expect(attiva.dati.impresa.orto).toBe(1)
+    expect(attiva.dati.impresa.cassa).toBe(impresa.cassa - 80)
+    const disattiva = await chiama('POST', `/imprese/${impresa.id}/azioni`, {
+      cookie: cookieEditor,
+      corpo: { tipo: 'impostaOrto', dati: { attivo: false } },
+    })
+    expect(disattiva.stato).toBe(200)
+    expect(disattiva.dati.impresa.orto).toBe(0)
+    expect(disattiva.dati.impresa.cassa).toBe(impresa.cassa)
+
+    const rinnovo = await chiama('POST', `/imprese/${impresa.id}/azioni`, {
+      cookie: cookieEditor,
+      corpo: { tipo: 'rinnovaPatente', dati: { socioId: impresa.soci[0].id, sigla: 'P.M.C.' } },
+    })
+    expect(rinnovo.stato).toBe(200)
+    expect(rinnovo.dati.impresa.cassa).toBe(impresa.cassa - 50)
+    const annulla = await chiama('POST', `/imprese/${impresa.id}/azioni`, {
+      cookie: cookieEditor,
+      corpo: { tipo: 'annullaRinnovoPatente', dati: { socioId: impresa.soci[0].id, sigla: 'P.M.C.' } },
+    })
+    expect(annulla.stato).toBe(200)
+    expect(annulla.dati.impresa.cassa).toBe(impresa.cassa)
+    expect(annulla.dati.impresa.soci[0].patenti.find((p: { sigla: string }) => p.sigla === 'P.M.C.').scadenzaMese).toBe(37)
+  })
+
   it("chiusura mese: il master può annullare solo l'ultima e lo stato torna com'era", async () => {
     const impresa = await fonda(cookieEditor)
     const chiusura = await chiama('POST', `/imprese/${impresa.id}/azioni`, {
@@ -415,7 +447,12 @@ describe('Funzioni del master', () => {
 
   it('il master modifica le patenti di un socio senza costi e senza toccare le date esistenti', async () => {
     const impresa = await fonda(cookieEditor)
-    const socioId = impresa.soci[1].id as string
+    const socioId = impresa.soci[0].id as string
+    const prima = impresa.soci[0].patenti.find((p) => p.sigla === 'P.M.C.')
+    expect(prima).toBeDefined()
+    const storicoIniziale = impresa.storico.length
+
+    // Aggiunge P.M.T.: P.M.C. resta con le stesse date, la nuova parte dal mese corrente.
     const r = await chiama('PUT', `/master/imprese/${impresa.id}/patenti`, {
       cookie: cookieAdmin,
       corpo: { socioId, patenti: ['P.M.C.', 'P.M.T.'] },
@@ -423,24 +460,57 @@ describe('Funzioni del master', () => {
     expect(r.stato).toBe(200)
     const socio = r.dati.impresa.soci.find((s: { id: string }) => s.id === socioId)
     expect(socio.patenti.map((p: { sigla: string }) => p.sigla).sort()).toEqual(['P.M.C.', 'P.M.T.'])
-    expect(socio.patenti.every((p: { scadenzaMese: number }) => p.scadenzaMese > impresa.meseCorrente)).toBe(true)
+    const pmc = socio.patenti.find((p: { sigla: string }) => p.sigla === 'P.M.C.')
+    expect(pmc.rilasciataMese).toBe(prima?.rilasciataMese)
+    expect(pmc.scadenzaMese).toBe(prima?.scadenzaMese)
+    const pmt = socio.patenti.find((p: { sigla: string }) => p.sigla === 'P.M.T.')
+    expect(pmt.rilasciataMese).toBe(impresa.meseCorrente)
+    expect(pmt.scadenzaMese).toBe(impresa.meseCorrente + 36)
     expect(r.dati.impresa.cassa).toBe(impresa.cassa)
-    expect(r.dati.impresa.storico[r.dati.impresa.storico.length - 1].testo).toContain('Patenti di')
+    expect(r.dati.impresa.storico).toHaveLength(storicoIniziale + 1)
+    expect(r.dati.impresa.storico[r.dati.impresa.storico.length - 1].testo).toContain('Patenti di Anna')
+    expect(r.dati.impresa.storico[r.dati.impresa.storico.length - 1].testo).toContain('P.M.T.')
 
-    // Toglie una patente: resta solo quella scelta.
+    // Stesse patenti (anche ripetute): nessuna modifica, nessun costo, nessuna voce nello storico.
+    const stesso = await chiama('PUT', `/master/imprese/${impresa.id}/patenti`, {
+      cookie: cookieAdmin,
+      corpo: { socioId, patenti: ['P.M.T.', 'P.M.C.', 'P.M.C.'] },
+    })
+    expect(stesso.stato).toBe(200)
+    expect(stesso.dati.impresa.cassa).toBe(impresa.cassa)
+    expect(stesso.dati.impresa.storico).toHaveLength(storicoIniziale + 1)
+
+    // Toglie P.M.C.: resta solo P.M.T. con la stessa scadenza e senza costi.
     const toglie = await chiama('PUT', `/master/imprese/${impresa.id}/patenti`, {
       cookie: cookieAdmin,
       corpo: { socioId, patenti: ['P.M.T.'] },
     })
+    expect(toglie.stato).toBe(200)
     const dopo = toglie.dati.impresa.soci.find((s: { id: string }) => s.id === socioId)
     expect(dopo.patenti.map((p: { sigla: string }) => p.sigla)).toEqual(['P.M.T.'])
+    expect(dopo.patenti[0].scadenzaMese).toBe(pmt.scadenzaMese)
+    expect(toglie.dati.impresa.cassa).toBe(impresa.cassa)
+    expect(toglie.dati.impresa.storico[toglie.dati.impresa.storico.length - 1].testo).toContain('prima: P.M.T., P.M.C.')
 
-    // Patente sconosciuta: 400.
+    // Patente sconosciuta, elenco non valido o socio mancante: 400 e nessuna modifica.
     const cattiva = await chiama('PUT', `/master/imprese/${impresa.id}/patenti`, {
       cookie: cookieAdmin,
       corpo: { socioId, patenti: ['X.X.'] },
     })
     expect(cattiva.stato).toBe(400)
+    const nonElenco = await chiama('PUT', `/master/imprese/${impresa.id}/patenti`, {
+      cookie: cookieAdmin,
+      corpo: { socioId, patenti: 'P.M.T.' },
+    })
+    expect(nonElenco.stato).toBe(400)
+    const socioFantasma = await chiama('PUT', `/master/imprese/${impresa.id}/patenti`, {
+      cookie: cookieAdmin,
+      corpo: { socioId: 'socio-che-non-esiste', patenti: ['P.M.C.'] },
+    })
+    expect(socioFantasma.stato).toBe(400)
+    const finale = await chiama('GET', `/imprese/${impresa.id}`, { cookie: cookieAdmin })
+    expect(finale.dati.impresa.cassa).toBe(impresa.cassa)
+    expect(finale.dati.impresa.soci.find((s: { id: string }) => s.id === socioId).patenti.map((p: { sigla: string }) => p.sigla)).toEqual(['P.M.T.'])
   })
 
   it('elimina Impresa e backup: esporta, cancella tutto e reimporta con i collegamenti', async () => {

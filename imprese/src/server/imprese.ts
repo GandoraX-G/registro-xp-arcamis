@@ -4,6 +4,7 @@ import { HttpErrore } from './http'
 import type { Impresa, Utente } from '../lib/tipi'
 import { AZIONI_GIOCATORE, applicaAzione } from '../lib/azioni'
 import type { RisultatoChiusura } from '../lib/chiusuraMese'
+import { normalizzaOrti } from '../lib/util'
 
 export interface RigaImpresa {
   id: string
@@ -15,7 +16,10 @@ export interface RigaImpresa {
 
 export function parseImpresa(riga: RigaImpresa): Impresa {
   try {
-    return JSON.parse(riga.dati) as Impresa
+    const impresa = JSON.parse(riga.dati) as Impresa
+    // I dati salvati prima del conteggio degli orti usavano sì/no.
+    impresa.orto = normalizzaOrti(impresa.orto)
+    return impresa
   } catch {
     throw new HttpErrore(500, "I dati dell'Impresa non sono leggibili")
   }

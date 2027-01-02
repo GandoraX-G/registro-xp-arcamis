@@ -32,7 +32,7 @@ export function contrattoTest(): Impresa {
       },
     ],
     contratti: [],
-    orto: false,
+    orto: 0,
     affitti: [],
     dipendenti: [],
     apprendisti: [],

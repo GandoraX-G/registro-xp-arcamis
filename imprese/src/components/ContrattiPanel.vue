@@ -4,7 +4,7 @@ import type { Impresa, Sigla, TipoApprendista } from '../lib/tipi'
 import { azioneImpresa, messaggioErrore } from '../store/stato'
 import { contrattiMassimi, datiContratto, righeContratti } from '../lib/contratti'
 import { patenteValidaDelSocio, siglePatenti } from '../lib/licenze'
-import { formattaMo, regolamento } from '../lib/util'
+import { formattaMo, normalizzaOrti, regolamento } from '../lib/util'
 
 const props = defineProps<{ impresa: Impresa }>()
 
@@ -63,10 +63,23 @@ function chiudi(contrattoId: string) {
   esegui('chiudiContratto', { contrattoId }, 'Contratto chiuso.')
 }
 
-// Orto
-function toggleOrto() {
-  const attivo = !props.impresa.orto
-  esegui('impostaOrto', { attivo }, attivo ? 'Orto attivato.' : 'Orto disattivato.')
+// Orti
+const orti = computed(() => normalizzaOrti(props.impresa.orto))
+
+function attivaOrto() {
+  esegui('impostaOrto', { attivo: true }, 'Orto attivato.')
+}
+
+function disattivaOrto() {
+  if (orti.value === 0) return
+  if (
+    !confirm(
+      `Disattivare un orto? Se l'hai attivato in questo mese ricevi indietro l'investimento di ${formattaMo(regolamento.orto.investimento)}. La rendita di ${formattaMo(regolamento.orto.rendita)} al mese sparisce dai prossimi mesi.`,
+    )
+  ) {
+    return
+  }
+  esegui('impostaOrto', { attivo: false }, 'Orto disattivato.')
 }
 
 // Affitti
@@ -198,15 +211,23 @@ const pgCount = computed(() => props.impresa.apprendisti.filter((a) => a.tipo ==
   <section class="card">
     <h3>Orto, affitti e Dipendenti PNG</h3>
 
-    <h4>Orto in sede</h4>
+    <h4>Orti in sede</h4>
     <p class="piccolo muto">
-      Massimo {{ regolamento.orto.massimo }}. Investimento {{ formattaMo(regolamento.orto.investimento) }}, rendita
-      {{ formattaMo(regolamento.orto.rendita) }}/mese.
+      Fino a {{ regolamento.orto.massimo }} orti. Ogni orto costa {{ formattaMo(regolamento.orto.investimento) }} e rende
+      {{ formattaMo(regolamento.orto.rendita) }}/mese. Totale attuale:
+      <strong>{{ formattaMo(orti * regolamento.orto.rendita) }}/mese</strong>.
     </p>
-    <button class="btn" @click="toggleOrto">
-      {{ impresa.orto ? 'Disattiva orto' : `Attiva orto · ${formattaMo(regolamento.orto.investimento)}` }}
-    </button>
-    <span :class="['badge', impresa.orto ? 'ok' : '']"> {{ impresa.orto ? 'Orto attivo' : 'Orto non attivo' }}</span>
+    <div class="riga">
+      <button class="btn" :disabled="orti >= regolamento.orto.massimo" @click="attivaOrto">
+        Attiva orto · {{ formattaMo(regolamento.orto.investimento) }}
+      </button>
+      <button class="btn" :disabled="orti === 0" @click="disattivaOrto">Disattiva un orto</button>
+      <span :class="['badge', orti > 0 ? 'ok' : '']">{{ orti }} / {{ regolamento.orto.massimo }} orti attivi</span>
+    </div>
+    <p class="piccolo muto">
+      Se disattivi un orto attivato in questo mese, ricevi indietro l'investimento di
+      {{ formattaMo(regolamento.orto.investimento) }}. La sua rendita sparisce dai prossimi mesi.
+    </p>
 
     <h4 class="spazio-sopra">Affitto di una struttura libera</h4>
     <p class="piccolo muto">

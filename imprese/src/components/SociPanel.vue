@@ -2,7 +2,7 @@
 import { computed, reactive, ref } from 'vue'
 import type { Impresa, Ruolo, Sigla } from '../lib/tipi'
 import { azioneImpresa, messaggioErrore } from '../store/stato'
-import { costoPatente, patenteDelSocio, patenteValida, siglePatenti } from '../lib/licenze'
+import { costoPatente, patenteDelSocio, patenteValida, rinnovoAnnullabile, siglePatenti } from '../lib/licenze'
 import { parteCassaUscita, votiNecessari } from '../lib/soci'
 import { formattaMo, regolamento } from '../lib/util'
 
@@ -40,6 +40,25 @@ function statoPatente(socio: Impresa['soci'][number], sigla: Sigla) {
   if (!p) return { tipo: 'mancante' as const, scadenzaMese: null }
   const valida = patenteValida(p, props.impresa.meseCorrente)
   return { tipo: valida ? ('valida' as const) : ('scaduta' as const), scadenzaMese: p.scadenzaMese }
+}
+
+function rilascia(socio: Impresa['soci'][number], sigla: Sigla) {
+  const costo = costoPatente(props.impresa, sigla)
+  if (!confirm(`Rilasciare la patente ${sigla} a ${socio.nome}? Costo ${formattaMo(costo)} dalla cassa.`)) return
+  esegui('rilasciaPatente', { socioId: socio.id, sigla }, 'Patente rilasciata.')
+}
+
+function rinnova(socio: Impresa['soci'][number], sigla: Sigla) {
+  const p = patenteDelSocio(socio, sigla)
+  const costo = costoPatente(props.impresa, sigla)
+  const scadenza = Math.max(p?.scadenzaMese ?? props.impresa.meseCorrente, props.impresa.meseCorrente) + regolamento.tempo.patenteDurataMesi
+  if (!confirm(`Rinnovare la patente ${sigla} di ${socio.nome}? Costo ${formattaMo(costo)} dalla cassa. Nuova scadenza: mese ${scadenza}.`)) return
+  esegui('rinnovaPatente', { socioId: socio.id, sigla }, 'Patente rinnovata.')
+}
+
+function annullaRinnovo(socio: Impresa['soci'][number], sigla: Sigla) {
+  if (!confirm(`Annullare il rinnovo della patente ${sigla} di ${socio.nome}? La scadenza torna come prima e il costo viene restituito alla cassa.`)) return
+  esegui('annullaRinnovoPatente', { socioId: socio.id, sigla }, 'Rinnovo annullato.')
 }
 
 // Nuovo socio
@@ -141,17 +160,22 @@ async function confermaUscita() {
                 <button
                   v-if="statoPatente(socio, sigla).tipo === 'mancante'"
                   class="btn piccolo"
-                  @click="esegui('rilasciaPatente', { socioId: socio.id, sigla }, 'Patente rilasciata.')"
+                  @click="rilascia(socio, sigla)"
                 >
                   Rilascia · {{ formattaMo(costoPatente(impresa, sigla)) }}
                 </button>
-                <button
-                  v-else
-                  class="btn piccolo"
-                  @click="esegui('rinnovaPatente', { socioId: socio.id, sigla }, 'Patente rinnovata.')"
-                >
-                  Rinnova · {{ formattaMo(costoPatente(impresa, sigla)) }}
-                </button>
+                <template v-else>
+                  <button class="btn piccolo" @click="rinnova(socio, sigla)">
+                    Rinnova · {{ formattaMo(costoPatente(impresa, sigla)) }}
+                  </button>
+                  <button
+                    v-if="rinnovoAnnullabile(impresa, socio.id, sigla)"
+                    class="btn piccolo"
+                    @click="annullaRinnovo(socio, sigla)"
+                  >
+                    Annulla rinnovo
+                  </button>
+                </template>
               </span>
             </div>
           </li>
@@ -202,7 +226,7 @@ async function confermaUscita() {
       </div>
       <div class="campo">
         <label for="ns-livello">Livello mestiere</label>
-        <input id="ns-livello" v-model.number="nuovo.livelloMestiere" type="number" min="1" max="9" step="1" />
+        <input id="ns-livello" v-model.number="nuovo.livelloMestiere" type="number" min="1" :max="regolamento.mestieri.livelloMassimo" step="1" />
       </div>
     </div>
     <div class="campo-riga">

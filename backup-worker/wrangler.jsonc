@@ -1,0 +1,25 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "arcamis-backup",
+  "main": "src/index.js",
+  "compatibility_date": "2026-11-12",
+  "triggers": {
+    "crons": ["0 3 * * *"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "arcamis-register",
+      "database_id": "f8ac45cd-6635-409c-b529-dc1a12d5c8b2"
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "BACKUP_BUCKET",
+      "bucket_name": "arcamis-register-backups"
+    }
+  ],
+  "vars": {
+    "D1_DATABASE_ID": "f8ac45cd-6635-409c-b529-dc1a12d5c8b2"
+  }
+}

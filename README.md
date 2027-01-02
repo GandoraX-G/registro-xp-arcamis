@@ -8,7 +8,7 @@ Registro web privato della campagna, pubblicato su Cloudflare Pages e salvato in
 
 ## Ruoli
 
-- **Amministratore:** accesso completo; crea account, modifica i ruoli, elimina le credenziali di editor e visualizzatori, importa/esporta dati, gestisce collegamenti Google Fogli, backup e ripristino, ripristina i PG archiviati. L’account `arcamis-admin` è protetto: per eliminarlo, declassarlo o disattivarlo serve il secret `ADMIN_DELETE_SECRET`.
+- **Amministratore:** accesso completo; crea account, modifica i ruoli, cambia il nome utente (3–30 caratteri: lettere minuscole, numeri, punto, trattino o trattino basso), elimina le credenziali di editor e visualizzatori, importa/esporta dati, gestisce collegamenti Google Fogli, backup e ripristino, ripristina i PG archiviati. L’account `arcamis-admin` è protetto: per eliminarlo, declassarlo o disattivarlo serve il secret `ADMIN_DELETE_SECRET`.
 - **Editor:** consulta tutto e può aggiungere o modificare PG, registrare/correggere/togliere XP (anche con voci negative), eliminare sessioni, scrivere il diario, gestire calendario, ispirazioni e oggetti, archiviare personaggi.
 - **Visualizzatore:** consulta tutti i PG, il registro, le schede, i diari, il calendario e le presenze senza poter cambiare dati.
 - **Player:** può usare solo Imprese & Licenze. Al login viene portato direttamente su `/imprese/`; le API del Registro rispondono 403. Gli account Player si creano e si gestiscono come gli altri dalla sezione Admin.
@@ -65,6 +65,8 @@ Il progetto usa il binding D1 `DB`. Segreti previsti:
 | `PASSWORD_PEPPER` | Pepper dedicato per gli hash delle password. Consigliato: separa il pepper dal codice di setup. Se impostato, gli hash esistenti vengono riscritti automaticamente al primo login riuscito. |
 | `ADMIN_DELETE_SECRET` | Password di servizio richiesta per eliminare, declassare o disattivare l’account protetto `arcamis-admin`. Senza questo secret quelle operazioni vengono rifiutate. |
 
+Il Worker di backup in `backup-worker/` usa secret propri (`CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`), descritti sotto.
+
 Non ruotare `PASSWORD_PEPPER` senza reimpostare le password: gli hash precedenti non sarebbero più verificabili.
 
 ### Migrazioni
@@ -91,6 +93,7 @@ npx wrangler d1 migrations apply arcamis-register --remote  # database online
 - `0016_user_totp.sql`: secondo codice (TOTP) per gli account che lo attivano.
 - `0017_imprese_licenze.sql`: tabelle della sezione Imprese & Licenze (usa `users` per gli account).
 - `0018_ruolo_player.sql`: nuovo ruolo account `player` (solo Imprese & Licenze), ricostruendo `users`, `sessions` e `impresa_giocatori` senza perdere dati.
+- `0019_sessioni_stabili.sql`: tabella `game_sessions` con ID stabile delle sessioni di gioco (la tabella `sessions` resta per gli accessi). Rinominare o spostare una sessione non stacca più voci XP e diario.
 
 Se `migrations apply` risponde `duplicate column name: level`, il database è stato creato senza la tabella di bookkeeping `d1_migrations` (per esempio con SQL eseguito a mano). In quel caso applica solo la migrazione mancante dal file, che è idempotente:
 
@@ -148,11 +151,32 @@ A ogni modifica di CSS o JS:
 
 ## Backup
 
-Il backup completo JSON è disponibile dall’area amministrazione e registra `last_backup_at`. La pipeline `.github/workflows/backup-d1.yml` esporta il database ogni notte e tiene l’archivio un anno. Se imposti i secret `R2_BUCKET`, `R2_ACCESS_KEY_ID` e `R2_SECRET_ACCESS_KEY` ne tiene anche una copia nel bucket R2, fuori da GitHub. Cloudflare Pages non supporta Cron Trigger: per un backup automatico serve un Worker separato con binding D1 e bucket R2, da distribuire a parte. Finché non è attivo, scaricare il backup con regolarità.
+Il backup completo JSON è disponibile dall’area amministrazione e registra `last_backup_at`. La pipeline `.github/workflows/backup-d1.yml` esporta il database ogni notte e tiene l’archivio un anno su GitHub. Se imposti i secret `R2_BUCKET`, `R2_ACCESS_KEY_ID` e `R2_SECRET_ACCESS_KEY` ne tiene anche una copia nel bucket R2, fuori da GitHub.
+
+### Backup automatico con Worker e R2
+
+Cloudflare Pages non supporta Cron Trigger: il backup automatico usa il Worker separato in `backup-worker/`. Ogni notte alle 03:00 UTC (ora italiana: 04:00 o 05:00) esporta il database D1 in SQL con l’API Cloudflare, salva il file nel bucket R2 `arcamis-register-backups` con chiave `d1/arcamis-register-AAAA-MM-GG.sql` e aggiorna `settings.last_backup_at`. Se `last_backup_at` manca o è più vecchio di 48 ore, la sezione Admin del Registro mostra un avviso.
+
+Il Worker richiede due secret:
+
+- `CLOUDFLARE_API_TOKEN`: token API Cloudflare con il permesso **D1 Write** (serve per esportare il database).
+- `CLOUDFLARE_ACCOUNT_ID`: identificativo dell’account Cloudflare.
+
+Configurazione una volta sola:
+
+```bash
+npx wrangler r2 bucket create arcamis-register-backups
+npx wrangler secret put CLOUDFLARE_API_TOKEN -c backup-worker/wrangler.jsonc
+npx wrangler secret put CLOUDFLARE_ACCOUNT_ID -c backup-worker/wrangler.jsonc
+npx wrangler deploy -c backup-worker/wrangler.jsonc
+```
+
+Per provare subito il cron in locale: `npx wrangler dev -c backup-worker/wrangler.jsonc --test-scheduled`, poi apri `/__scheduled?cron=0+3+*+*+*`.
+
+I backup in R2 restano finché non li elimini dal bucket. Il dump SQL contiene anche gli hash delle password: tratta il bucket come dati riservati.
 
 ## Lavoro residuo noto
 
 - Restano due file grandi: `app.js` (pagine e maschere) ed `enhanced.js` (viste avanzate). La lettura delle schede e l’esito dell’aggiornamento sono già in `sheets.js`; il passo successivo è dividere il resto in moduli.
-- Tabella `sessions` con id stabile al posto della chiave `(date, type, title)` del diario.
 - Paginazione e aggregati SQL per archivi molto grandi.
 - Passkey/MFA per gli account amministratore.

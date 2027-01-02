@@ -119,7 +119,7 @@ export function creaImpresa(input: InputNuovaImpresa): Impresa {
       id: nuovoId('so'),
       nome: s.nome.trim(),
       mestiere: s.mestiere.trim(),
-      livelloMestiere: Math.max(1, Math.trunc(s.livelloMestiere) || 1),
+      livelloMestiere: Math.min(regolamento.mestieri.livelloMassimo, Math.max(1, Math.trunc(s.livelloMestiere) || 1)),
       ruolo: s.ruolo,
       patenti,
     }
@@ -138,7 +138,7 @@ export function creaImpresa(input: InputNuovaImpresa): Impresa {
     bonusCompetenza: bonus,
     soci,
     contratti: [],
-    orto: false,
+    orto: 0,
     affitti: [],
     dipendenti: [],
     apprendisti: [],

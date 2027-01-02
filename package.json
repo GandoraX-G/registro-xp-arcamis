@@ -4,7 +4,7 @@
   "scripts": {
     "dev": "wrangler pages dev public",
     "deploy": "wrangler pages deploy public",
-    "check": "node --check public/app.js && node --check public/sheets.js && node --check public/enhanced.js && node --check public/tour.js && node --check public/sw.js && node --check 'functions/api/[[path]].js' && node --check 'functions/api/licenze/[[percorso]].js' && node --check scripts/smoke.mjs && node --check scripts/legacy-check.mjs && node scripts/check-version.mjs",
+    "check": "node --check public/app.js && node --check public/sheets.js && node --check public/enhanced.js && node --check public/tour.js && node --check public/sw.js && node --check 'functions/api/[[path]].js' && node --check 'functions/api/licenze/[[percorso]].js' && node --check scripts/smoke.mjs && node --check scripts/legacy-check.mjs && node --check backup-worker/src/index.js && node scripts/check-version.mjs",
     "build:imprese": "npm --prefix imprese install --no-audit --no-fund && npm --prefix imprese run build",
     "test:imprese": "npm --prefix imprese test",
     "test": "node scripts/smoke.mjs"

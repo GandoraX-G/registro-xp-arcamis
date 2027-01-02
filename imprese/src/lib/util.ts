@@ -16,6 +16,14 @@ export function arrotonda(valore: number, decimali: number = regolamento.chiusur
   return Math.round((valore + Number.EPSILON * Math.sign(valore || 1)) * fattore) / fattore
 }
 
+/** Numero di orti in sede: accetta anche il vecchio valore sì/no (true → 1, false → 0). */
+export function normalizzaOrti(valore: unknown): number {
+  if (typeof valore === 'boolean') return valore ? 1 : 0
+  const n = Number(valore)
+  if (!Number.isFinite(n)) return 0
+  return Math.max(0, Math.min(regolamento.orto.massimo, Math.trunc(n)))
+}
+
 export function formattaMo(valore: number): string {
   return `${formattaNumero(valore)} ${regolamento.valuta}`
 }

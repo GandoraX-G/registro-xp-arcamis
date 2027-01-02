@@ -172,3 +172,43 @@ export function rinnovaPatente(impresa: Impresa, socioId: string, sigla: Sigla):
   if (copia.cassa < 0) avvisi.push(`Cassa negativa dopo il pagamento del rinnovo: ${copia.cassa} ${regolamento.valuta}`)
   return { impresa: copia, costo, avvisi }
 }
+
+/** Indice del rinnovo di questa patente fatto in questo mese, oppure -1. */
+function trovaRinnovoAnnullabile(impresa: Impresa, socioId: string, sigla: Sigla): number {
+  const socio = impresa.soci.find((s) => s.id === socioId)
+  if (!socio) return -1
+  const inizio = `Rinnovo patente ${sigla} (${datiPatente(sigla).nome}) a ${socio.nome},`
+  for (let i = impresa.storico.length - 1; i >= 0; i--) {
+    const e = impresa.storico[i]
+    if (e.tipo === 'patente' && e.mese === impresa.meseCorrente && e.testo.startsWith(inizio)) return i
+  }
+  return -1
+}
+
+export function rinnovoAnnullabile(impresa: Impresa, socioId: string, sigla: Sigla): boolean {
+  return trovaRinnovoAnnullabile(impresa, socioId, sigla) >= 0
+}
+
+/** Annulla un rinnovo fatto per errore nello stesso mese: riporta la scadenza e restituisce il costo. */
+export function annullaRinnovoPatente(impresa: Impresa, socioId: string, sigla: Sigla): EsitoPatente {
+  const copia = clona(impresa)
+  const socio = copia.soci.find((s) => s.id === socioId)
+  if (!socio) throw new Error('Socio non trovato')
+  const patente = socio.patenti.find((p) => p.sigla === sigla)
+  if (!patente) throw new Error(`${socio.nome} non ha la patente ${sigla}`)
+  const indice = trovaRinnovoAnnullabile(copia, socioId, sigla)
+  if (indice < 0) throw new Error('Nessun rinnovo da annullare in questo mese per questa patente')
+  const evento = copia.storico[indice]
+  const costo = evento.importo !== undefined ? Math.abs(evento.importo) : costoPatente(copia, sigla)
+  patente.scadenzaMese -= regolamento.tempo.patenteDurataMesi
+  copia.cassa = arrotonda(copia.cassa + costo)
+  copia.storico.splice(indice, 1)
+  const dati = datiPatente(sigla)
+  copia.storico.push({
+    id: nuovoId('ev'),
+    mese: copia.meseCorrente,
+    tipo: 'patente',
+    testo: `Rinnovo patente ${sigla} (${dati.nome}) a ${socio.nome} annullato: rimborso +${costo} ${regolamento.valuta}`,
+  })
+  return { impresa: copia, costo, avvisi: [`Rinnovo patente ${sigla} annullato: restituiti ${costo} ${regolamento.valuta}`] }
+}

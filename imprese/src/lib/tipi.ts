@@ -128,7 +128,8 @@ export interface Impresa {
   bonusCompetenza: number
   soci: Socio[]
   contratti: Contratto[]
-  orto: boolean
+  /** Numero di orti in sede (0..regolamento.orto.massimo). */
+  orto: number
   affitti: Affitto[]
   dipendenti: string[]
   apprendisti: Apprendista[]

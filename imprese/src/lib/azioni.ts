@@ -1,5 +1,5 @@
-import { arrotonda, clona, nuovoId, regolamento } from './util'
-import { rilasciaPatente, rinnovaPatente, siglePatenti } from './licenze'
+import { arrotonda, clona, normalizzaOrti, nuovoId, regolamento } from './util'
+import { annullaRinnovoPatente, rilasciaPatente, rinnovaPatente, siglePatenti } from './licenze'
 import { aggiungiSocio, cambiaRuolo, rimuoviSocio } from './soci'
 import { attivaContratto, chiudiContratto, subentraContratto } from './contratti'
 import { eseguiUpgrade } from './requisiti'
@@ -17,6 +17,7 @@ export interface EsitoAzione {
 export const AZIONI_GIOCATORE = [
   'rilasciaPatente',
   'rinnovaPatente',
+  'annullaRinnovoPatente',
   'cambiaRuolo',
   'aggiungiSocio',
   'rimuoviSocio',
@@ -76,26 +77,52 @@ function svuotaDati(impresa: Impresa): Impresa {
   return clona(impresa)
 }
 
-/** Orto in sede: investimento una tantum dalla cassa, rendita mensile. */
+/** Orti in sede: investimento per ogni orto, rendita mensile per ogni orto. */
 export function impostaOrto(impresaIn: Impresa, attivo: boolean): EsitoAzione {
   controllaAttiva(impresaIn)
   const impresa = svuotaDati(impresaIn)
-  if (impresa.orto === attivo) return { impresa, avvisi: [] }
-  impresa.orto = attivo
+  const cfg = regolamento.orto
+  const attuali = normalizzaOrti(impresa.orto)
+  impresa.orto = attuali
   const avvisi: string[] = []
   if (attivo) {
-    const costo = regolamento.orto.investimento
+    if (attuali >= cfg.massimo) throw new Error(`Massimo ${cfg.massimo} orti in sede`)
+    impresa.orto = attuali + 1
+    const costo = cfg.investimento
     impresa.cassa = arrotonda(impresa.cassa - costo)
     impresa.storico.push({
       id: nuovoId('ev'),
       mese: impresa.meseCorrente,
       tipo: 'orto',
-      testo: `Orto in sede attivato: investimento -${costo} ${regolamento.valuta}, rendita ${regolamento.orto.rendita} ${regolamento.valuta}/mese`,
+      testo: `Orto in sede attivato (${impresa.orto}/${cfg.massimo}): investimento -${costo} ${regolamento.valuta}, rendita ${cfg.rendita} ${regolamento.valuta}/mese`,
       importo: -costo,
     })
     if (impresa.cassa < 0) avvisi.push(`Cassa negativa dopo l'investimento: ${impresa.cassa} ${regolamento.valuta}`)
   } else {
-    impresa.storico.push({ id: nuovoId('ev'), mese: impresa.meseCorrente, tipo: 'orto', testo: 'Orto in sede disattivato' })
+    if (attuali === 0) return { impresa, avvisi: [] }
+    impresa.orto = attuali - 1
+    // Rimborso solo se l'orto era stato attivato in questo stesso mese: annulla un clic per errore,
+    // senza regalare la rendita di un orto usato nei mesi precedenti.
+    const eventiOggi = impresa.storico.filter((e) => e.tipo === 'orto' && e.mese === impresa.meseCorrente)
+    const attivazioni = eventiOggi.filter((e) => e.importo === -cfg.investimento).length
+    const rimborsi = eventiOggi.filter((e) => e.importo === cfg.investimento).length
+    if (attivazioni > rimborsi) {
+      impresa.cassa = arrotonda(impresa.cassa + cfg.investimento)
+      impresa.storico.push({
+        id: nuovoId('ev'),
+        mese: impresa.meseCorrente,
+        tipo: 'orto',
+        testo: `Orto in sede disattivato (${impresa.orto}/${cfg.massimo}): annullato investimento del mese, rimborso +${cfg.investimento} ${regolamento.valuta}`,
+        importo: cfg.investimento,
+      })
+    } else {
+      impresa.storico.push({
+        id: nuovoId('ev'),
+        mese: impresa.meseCorrente,
+        tipo: 'orto',
+        testo: `Orto in sede disattivato (${impresa.orto}/${cfg.massimo}): nessun rimborso`,
+      })
+    }
   }
   return { impresa, avvisi }
 }
@@ -271,6 +298,8 @@ export function applicaAzione(impresa: Impresa, tipo: string, dati: Record<strin
       return rilasciaPatente(impresa, testo(d.socioId, 'socio'), patente(d.sigla))
     case 'rinnovaPatente':
       return rinnovaPatente(impresa, testo(d.socioId, 'socio'), patente(d.sigla))
+    case 'annullaRinnovoPatente':
+      return annullaRinnovoPatente(impresa, testo(d.socioId, 'socio'), patente(d.sigla))
     case 'cambiaRuolo':
       return {
         impresa: cambiaRuolo(impresa, testo(d.socioId, 'socio'), ruolo(d.ruolo)),

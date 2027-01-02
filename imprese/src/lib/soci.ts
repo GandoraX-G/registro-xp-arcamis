@@ -41,7 +41,7 @@ export function aggiungiSocio(
     id: nuovoId('so'),
     nome: nuovo.nome.trim(),
     mestiere: nuovo.mestiere.trim(),
-    livelloMestiere: Math.max(1, Math.trunc(nuovo.livelloMestiere) || 1),
+    livelloMestiere: Math.min(regolamento.mestieri.livelloMassimo, Math.max(1, Math.trunc(nuovo.livelloMestiere) || 1)),
     ruolo: nuovo.ruolo,
     patenti: [],
   }

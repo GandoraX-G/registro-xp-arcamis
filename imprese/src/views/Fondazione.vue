@@ -155,7 +155,7 @@ async function conferma() {
             </div>
             <div class="campo">
               <label :for="`s-liv-${indice}`">Livello mestiere</label>
-              <input :id="`s-liv-${indice}`" v-model.number="socio.livelloMestiere" type="number" min="1" max="9" step="1" />
+              <input :id="`s-liv-${indice}`" v-model.number="socio.livelloMestiere" type="number" min="1" :max="regolamento.mestieri.livelloMassimo" step="1" />
             </div>
             <div class="campo">
               <label :for="`s-ruolo-${indice}`">Ruolo</label>

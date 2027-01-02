@@ -60,6 +60,9 @@ async function leggiSessione(db, request) {
 var regolamento_default = {
   valuta: "Mo",
   regno: "Arcamis",
+  mestieri: {
+    livelloMassimo: 5
+  },
   tempo: {
     manutenzioneMesi: 36,
     patenteDurataMesi: 36,
@@ -229,9 +232,9 @@ var regolamento_default = {
     { sigla: "P.O.E.", nome: "Contratto di fornitura P.O.E.", investimento: 750, rendita: 500 }
   ],
   orto: {
-    massimo: 1,
+    massimo: 2,
     investimento: 80,
-    rendita: 30
+    rendita: 15
   },
   affitto: {
     percentualeMin: 0.1,
@@ -341,6 +344,12 @@ function arrotonda(valore, decimali = regolamento_default.chiusuraMese.decimali)
   if (!Number.isFinite(valore)) return 0;
   const fattore = 10 ** decimali;
   return Math.round((valore + Number.EPSILON * Math.sign(valore || 1)) * fattore) / fattore;
+}
+function normalizzaOrti(valore) {
+  if (typeof valore === "boolean") return valore ? 1 : 0;
+  const n = Number(valore);
+  if (!Number.isFinite(n)) return 0;
+  return Math.max(0, Math.min(regolamento_default.orto.massimo, Math.trunc(n)));
 }
 function clona(valore) {
   return JSON.parse(JSON.stringify(valore));
@@ -459,6 +468,38 @@ function rinnovaPatente(impresa, socioId, sigla) {
   if (copia.cassa < 0) avvisi.push(`Cassa negativa dopo il pagamento del rinnovo: ${copia.cassa} ${regolamento_default.valuta}`);
   return { impresa: copia, costo, avvisi };
 }
+function trovaRinnovoAnnullabile(impresa, socioId, sigla) {
+  const socio = impresa.soci.find((s) => s.id === socioId);
+  if (!socio) return -1;
+  const inizio = `Rinnovo patente ${sigla} (${datiPatente(sigla).nome}) a ${socio.nome},`;
+  for (let i = impresa.storico.length - 1; i >= 0; i--) {
+    const e = impresa.storico[i];
+    if (e.tipo === "patente" && e.mese === impresa.meseCorrente && e.testo.startsWith(inizio)) return i;
+  }
+  return -1;
+}
+function annullaRinnovoPatente(impresa, socioId, sigla) {
+  const copia = clona(impresa);
+  const socio = copia.soci.find((s) => s.id === socioId);
+  if (!socio) throw new Error("Socio non trovato");
+  const patente2 = socio.patenti.find((p) => p.sigla === sigla);
+  if (!patente2) throw new Error(`${socio.nome} non ha la patente ${sigla}`);
+  const indice = trovaRinnovoAnnullabile(copia, socioId, sigla);
+  if (indice < 0) throw new Error("Nessun rinnovo da annullare in questo mese per questa patente");
+  const evento = copia.storico[indice];
+  const costo = evento.importo !== void 0 ? Math.abs(evento.importo) : costoPatente(copia, sigla);
+  patente2.scadenzaMese -= regolamento_default.tempo.patenteDurataMesi;
+  copia.cassa = arrotonda(copia.cassa + costo);
+  copia.storico.splice(indice, 1);
+  const dati = datiPatente(sigla);
+  copia.storico.push({
+    id: nuovoId("ev"),
+    mese: copia.meseCorrente,
+    tipo: "patente",
+    testo: `Rinnovo patente ${sigla} (${dati.nome}) a ${socio.nome} annullato: rimborso +${costo} ${regolamento_default.valuta}`
+  });
+  return { impresa: copia, costo, avvisi: [`Rinnovo patente ${sigla} annullato: restituiti ${costo} ${regolamento_default.valuta}`] };
+}
 
 // src/lib/soci.ts
 function votiNecessari(numeroSoci) {
@@ -485,7 +526,7 @@ function aggiungiSocio(impresa, nuovo, votiFavorevoli) {
     id: nuovoId("so"),
     nome: nuovo.nome.trim(),
     mestiere: nuovo.mestiere.trim(),
-    livelloMestiere: Math.max(1, Math.trunc(nuovo.livelloMestiere) || 1),
+    livelloMestiere: Math.min(regolamento_default.mestieri.livelloMassimo, Math.max(1, Math.trunc(nuovo.livelloMestiere) || 1)),
     ruolo: nuovo.ruolo,
     patenti: []
   };
@@ -1088,6 +1129,7 @@ function chiudiMese(impresaInput, entrate, spese, note = "") {
 var AZIONI_GIOCATORE = [
   "rilasciaPatente",
   "rinnovaPatente",
+  "annullaRinnovoPatente",
   "cambiaRuolo",
   "aggiungiSocio",
   "rimuoviSocio",
@@ -1136,22 +1178,46 @@ function svuotaDati(impresa) {
 function impostaOrto(impresaIn, attivo) {
   controllaAttiva(impresaIn);
   const impresa = svuotaDati(impresaIn);
-  if (impresa.orto === attivo) return { impresa, avvisi: [] };
-  impresa.orto = attivo;
+  const cfg = regolamento_default.orto;
+  const attuali = normalizzaOrti(impresa.orto);
+  impresa.orto = attuali;
   const avvisi = [];
   if (attivo) {
-    const costo = regolamento_default.orto.investimento;
+    if (attuali >= cfg.massimo) throw new Error(`Massimo ${cfg.massimo} orti in sede`);
+    impresa.orto = attuali + 1;
+    const costo = cfg.investimento;
     impresa.cassa = arrotonda(impresa.cassa - costo);
     impresa.storico.push({
       id: nuovoId("ev"),
       mese: impresa.meseCorrente,
       tipo: "orto",
-      testo: `Orto in sede attivato: investimento -${costo} ${regolamento_default.valuta}, rendita ${regolamento_default.orto.rendita} ${regolamento_default.valuta}/mese`,
+      testo: `Orto in sede attivato (${impresa.orto}/${cfg.massimo}): investimento -${costo} ${regolamento_default.valuta}, rendita ${cfg.rendita} ${regolamento_default.valuta}/mese`,
       importo: -costo
     });
     if (impresa.cassa < 0) avvisi.push(`Cassa negativa dopo l'investimento: ${impresa.cassa} ${regolamento_default.valuta}`);
   } else {
-    impresa.storico.push({ id: nuovoId("ev"), mese: impresa.meseCorrente, tipo: "orto", testo: "Orto in sede disattivato" });
+    if (attuali === 0) return { impresa, avvisi: [] };
+    impresa.orto = attuali - 1;
+    const eventiOggi = impresa.storico.filter((e) => e.tipo === "orto" && e.mese === impresa.meseCorrente);
+    const attivazioni = eventiOggi.filter((e) => e.importo === -cfg.investimento).length;
+    const rimborsi = eventiOggi.filter((e) => e.importo === cfg.investimento).length;
+    if (attivazioni > rimborsi) {
+      impresa.cassa = arrotonda(impresa.cassa + cfg.investimento);
+      impresa.storico.push({
+        id: nuovoId("ev"),
+        mese: impresa.meseCorrente,
+        tipo: "orto",
+        testo: `Orto in sede disattivato (${impresa.orto}/${cfg.massimo}): annullato investimento del mese, rimborso +${cfg.investimento} ${regolamento_default.valuta}`,
+        importo: cfg.investimento
+      });
+    } else {
+      impresa.storico.push({
+        id: nuovoId("ev"),
+        mese: impresa.meseCorrente,
+        tipo: "orto",
+        testo: `Orto in sede disattivato (${impresa.orto}/${cfg.massimo}): nessun rimborso`
+      });
+    }
   }
   return { impresa, avvisi };
 }
@@ -1304,6 +1370,8 @@ function applicaAzione(impresa, tipo, dati = {}) {
       return rilasciaPatente(impresa, testo(d.socioId, "socio"), patente(d.sigla));
     case "rinnovaPatente":
       return rinnovaPatente(impresa, testo(d.socioId, "socio"), patente(d.sigla));
+    case "annullaRinnovoPatente":
+      return annullaRinnovoPatente(impresa, testo(d.socioId, "socio"), patente(d.sigla));
     case "cambiaRuolo":
       return {
         impresa: cambiaRuolo(impresa, testo(d.socioId, "socio"), ruolo(d.ruolo)),
@@ -1386,7 +1454,9 @@ function leggiVoci(valore, nome) {
 // src/server/imprese.ts
 function parseImpresa(riga) {
   try {
-    return JSON.parse(riga.dati);
+    const impresa = JSON.parse(riga.dati);
+    impresa.orto = normalizzaOrti(impresa.orto);
+    return impresa;
   } catch {
     throw new HttpErrore(500, "I dati dell'Impresa non sono leggibili");
   }
@@ -1485,9 +1555,15 @@ function normalizzaImpresa(grezza) {
     riserva: numero2(i.riserva),
     tassaAccantonata: numero2(i.tassaAccantonata),
     bonusCompetenza: Math.max(0, Math.trunc(numero2(i.bonusCompetenza))),
-    soci: Array.isArray(i.soci) ? i.soci : [],
+    soci: Array.isArray(i.soci) ? i.soci.map((s) => ({
+      ...s,
+      livelloMestiere: Math.min(
+        regolamento_default.mestieri.livelloMassimo,
+        Math.max(1, Math.trunc(Number(s.livelloMestiere)) || 1)
+      )
+    })) : [],
     contratti: Array.isArray(i.contratti) ? i.contratti : [],
-    orto: !!i.orto,
+    orto: normalizzaOrti(i.orto),
     affitti: Array.isArray(i.affitti) ? i.affitti : [],
     dipendenti: Array.isArray(i.dipendenti) ? i.dipendenti : [],
     apprendisti: Array.isArray(i.apprendisti) ? i.apprendisti : [],
@@ -1873,7 +1949,7 @@ function creaImpresa(input) {
       id: nuovoId("so"),
       nome: s.nome.trim(),
       mestiere: s.mestiere.trim(),
-      livelloMestiere: Math.max(1, Math.trunc(s.livelloMestiere) || 1),
+      livelloMestiere: Math.min(regolamento_default.mestieri.livelloMassimo, Math.max(1, Math.trunc(s.livelloMestiere) || 1)),
       ruolo: s.ruolo,
       patenti
     };
@@ -1892,7 +1968,7 @@ function creaImpresa(input) {
     bonusCompetenza: bonus,
     soci,
     contratti: [],
-    orto: false,
+    orto: 0,
     affitti: [],
     dipendenti: [],
     apprendisti: [],

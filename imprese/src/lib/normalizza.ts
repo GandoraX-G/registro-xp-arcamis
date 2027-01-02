@@ -1,6 +1,6 @@
 import type { Alleanza, Impresa, JointVenture, StatoDb } from './tipi'
 import { livelloMassimo } from './requisiti'
-import { nuovoId } from './util'
+import { normalizzaOrti, nuovoId, regolamento } from './util'
 
 /** Ripulisce un'Impresa arrivata da un file JSON o dal backup: accetta solo campi noti. */
 export function normalizzaImpresa(grezza: unknown): Impresa {
@@ -17,9 +17,17 @@ export function normalizzaImpresa(grezza: unknown): Impresa {
     riserva: numero(i.riserva),
     tassaAccantonata: numero(i.tassaAccantonata),
     bonusCompetenza: Math.max(0, Math.trunc(numero(i.bonusCompetenza))),
-    soci: Array.isArray(i.soci) ? i.soci : [],
+    soci: Array.isArray(i.soci)
+      ? i.soci.map((s) => ({
+          ...s,
+          livelloMestiere: Math.min(
+            regolamento.mestieri.livelloMassimo,
+            Math.max(1, Math.trunc(Number(s.livelloMestiere)) || 1),
+          ),
+        }))
+      : [],
     contratti: Array.isArray(i.contratti) ? i.contratti : [],
-    orto: !!i.orto,
+    orto: normalizzaOrti(i.orto),
     affitti: Array.isArray(i.affitti) ? i.affitti : [],
     dipendenti: Array.isArray(i.dipendenti) ? i.dipendenti : [],
     apprendisti: Array.isArray(i.apprendisti) ? i.apprendisti : [],

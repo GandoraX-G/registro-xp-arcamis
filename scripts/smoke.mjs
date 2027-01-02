@@ -1,3 +1,5 @@
+import crypto from 'node:crypto';
+
 const BASE = process.env.BASE_URL || 'http://127.0.0.1:8799';
 const SECRET = process.env.TEST_BOOTSTRAP_SECRET || 'test-bootstrap-secret';
 let failures = 0;
@@ -14,6 +16,28 @@ async function call(path, { method = 'GET', body, cookie } = {}) {
   let data = {};
   try { data = await res.json(); } catch {}
   return { status: res.status, data, cookie: res.headers.get('set-cookie') || '' };
+}
+
+// Codice TOTP di prova, calcolato come nel worker (HMAC-SHA1, 6 cifre, 30 secondi).
+function base32Bytes(s) {
+  const alpha = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  let bits = 0, val = 0;
+  const out = [];
+  for (const ch of String(s || '').toUpperCase().replace(/[^A-Z2-7]/g, '')) {
+    val = (val << 5) | alpha.indexOf(ch);
+    bits += 5;
+    if (bits >= 8) { out.push((val >>> (bits - 8)) & 255); bits -= 8; }
+  }
+  return Buffer.from(out);
+}
+function totpCode(secret, offset = 0) {
+  const step = Math.floor(Date.now() / 30000) + offset;
+  const buf = Buffer.alloc(8);
+  buf.writeUInt32BE(step, 4);
+  const sig = crypto.createHmac('sha1', base32Bytes(secret)).update(buf).digest();
+  const off = sig[sig.length - 1] & 15;
+  const code = (((sig[off] & 127) << 24) | (sig[off + 1] << 16) | (sig[off + 2] << 8) | sig[off + 3]) % 1000000;
+  return String(code).padStart(6, '0');
 }
 
 const setup = await call('setup-status');
@@ -33,6 +57,8 @@ ok('cookie con prefisso __Host-', !!cookie && cookie.startsWith('__Host-arcamis_
 
 const me = await call('me', { cookie });
 ok('me restituisce il ruolo admin', me.status === 200 && me.data.role === 'admin', JSON.stringify(me.data));
+const schema = await call('schema-status', { cookie });
+ok('schema-status allineato dopo le migrazioni', schema.status === 200 && schema.data.ok === true, JSON.stringify(schema.data));
 
 const anon = await call('players');
 ok('lettura senza sessione respinta', anon.status === 401, 'status ' + anon.status);
@@ -48,11 +74,14 @@ ok('elenco PG disponibile', playerList.status === 200 && Array.isArray(playerLis
 const today = new Date();
 const date = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0') + '-' + String(today.getDate()).padStart(2, '0');
 const session = await call('sessions', { method: 'POST', cookie, body: { date, type: 'Principale', title: 'Sessione smoke', summary: 'Test automatico', participants: [{ player_id: player.data.id, xp: 120 }] } });
-ok('registrazione sessione XP', session.status === 201 && session.data.participants === 1, JSON.stringify(session.data));
+ok('registrazione sessione XP con ID stabile', session.status === 201 && session.data.participants === 1 && typeof session.data.uid === 'string' && session.data.uid.length > 0, JSON.stringify(session.data));
+const sessionUid = session.data.uid;
+const duplicata = await call('sessions', { method: 'POST', cookie, body: { date, type: 'Principale', title: 'Sessione smoke', participants: [{ player_id: player.data.id, xp: 10 }] } });
+ok('sessione duplicata respinta', duplicata.status === 409, 'status ' + duplicata.status);
 
 const entries = await call('entries', { cookie });
 const entry = (Array.isArray(entries.data) ? entries.data : []).find(e => e.title === 'Sessione smoke');
-ok('voce XP presente con valore corretto', entry && entry.xp === 120, JSON.stringify(entry));
+ok('voce XP presente con valore corretto e legata alla sessione', entry && entry.xp === 120 && entry.session_uid === sessionUid, JSON.stringify(entry));
 
 const plan = await call('session-plans', { method: 'POST', cookie, body: { title: 'Piano smoke', date, type: 'Principale', participants: [{ player_id: player.data.id, availability: 'available' }] } });
 ok('programmazione sessione', plan.status === 201 && !!plan.data.id, JSON.stringify(plan.data));
@@ -71,6 +100,7 @@ const backup = await call('backup', { cookie });
 ok('backup completo disponibile', backup.status === 200 && backup.data.format === 'arcamis-backup-v3' && backup.data.players.length === 1, 'status ' + backup.status);
 ok('backup include piani e partecipazioni', Array.isArray(backup.data.plans) && backup.data.plans.some(p => p.id === planId) && Array.isArray(backup.data.participation) && backup.data.participation.some(p => p.session_id === planId && p.player_id === player.data.id && p.availability === 'available'), JSON.stringify(backup.data.plans));
 ok('backup include oggetti e ispirazioni', Array.isArray(backup.data.items) && backup.data.items.some(i => i.id === itemId) && Array.isArray(backup.data.inspirations) && backup.data.inspirations.some(i => i.id === inspirationId && i.used_on === ''), JSON.stringify(backup.data.items));
+ok('backup include la sessione con ID stabile', Array.isArray(backup.data.sessions) && backup.data.sessions.some(s => s.id === sessionUid), JSON.stringify(backup.data.sessions));
 
 const dropItem = await call('items/' + itemId, { method: 'DELETE', cookie });
 ok('oggetto eliminato prima del ripristino', dropItem.status === 200, JSON.stringify(dropItem.data));
@@ -86,6 +116,7 @@ const rewards = await call('players/' + player.data.id + '/rewards', { cookie })
 ok('ripristino oggetto e ispirazione', rewards.status === 200 && rewards.data.items.some(i => i.id === itemId) && rewards.data.inspirations.some(i => i.id === inspirationId && i.used_on === ''), JSON.stringify(rewards.data));
 const entriesAfter = await call('entries', { cookie });
 ok('ripristino voce XP', Array.isArray(entriesAfter.data) && entriesAfter.data.some(e => e.id === entry?.id), JSON.stringify(entriesAfter.data));
+ok('il ripristino conserva l’ID sessione della voce XP', Array.isArray(entriesAfter.data) && entriesAfter.data.some(e => e.id === entry?.id && e.session_uid === sessionUid), JSON.stringify(entriesAfter.data));
 const plansAfter = await call('session-plans', { cookie });
 const restoredPlan = (Array.isArray(plansAfter.data) ? plansAfter.data : []).find(p => p.id === planId);
 ok('ripristino piano e partecipazione', !!restoredPlan && restoredPlan.status === 'completed' && restoredPlan.participants.some(p => p.player_id === player.data.id && p.availability === 'available'), JSON.stringify(restoredPlan));
@@ -93,15 +124,22 @@ ok('ripristino piano e partecipazione', !!restoredPlan && restoredPlan.status ==
 // Modifica di una sessione già registrata: cambio dati, nuovo PG e XP aggiornati.
 const player2 = await call('players', { method: 'POST', cookie, body: { name: 'Bram Test', class: 'Fabbro', race: 'Nano', level: '2' } });
 const editedTitle = 'Sessione smoke modificata';
-const edited = await call('sessions', { method: 'PUT', cookie, body: { uid: [date, 'Principale', 'Sessione smoke'].join('|'), date, type: 'Principale', title: editedTitle, summary: 'Diario aggiornato', location: 'Arcamis', gp_amount: 15, gp_per: 'testa', gp: '', items: '', participants: [{ id: entry?.id, player_id: player.data.id, xp: 150 }, { player_id: player2.data.id, xp: 80 }] } });
-ok('modifica sessione con nuovo PG e XP', edited.status === 200 && edited.data.uid === [date, 'Principale', editedTitle].join('|'), JSON.stringify(edited.data));
+const edited = await call('sessions', { method: 'PUT', cookie, body: { uid: sessionUid, date, type: 'Principale', title: editedTitle, summary: 'Diario aggiornato', location: 'Arcamis', gp_amount: 15, gp_per: 'testa', gp: '', items: '', participants: [{ id: entry?.id, player_id: player.data.id, xp: 150 }, { player_id: player2.data.id, xp: 80 }] } });
+ok('modifica sessione con nuovo PG e XP mantenendo l’ID', edited.status === 200 && edited.data.uid === sessionUid, JSON.stringify(edited.data));
 const entriesEdited = await call('entries', { cookie });
 const ed = Array.isArray(entriesEdited.data) ? entriesEdited.data : [];
-ok('sessione modificata: PG aggiunto e XP aggiornati', ed.some(e => e.player_id === player.data.id && e.title === editedTitle && e.xp === 150) && ed.some(e => e.player_id === player2.data.id && e.title === editedTitle && e.xp === 80), JSON.stringify(ed));
+ok('sessione modificata: PG aggiunto e XP aggiornati', ed.some(e => e.player_id === player.data.id && e.title === editedTitle && e.xp === 150 && e.session_uid === sessionUid) && ed.some(e => e.player_id === player2.data.id && e.title === editedTitle && e.xp === 80 && e.session_uid === sessionUid), JSON.stringify(ed));
 const advEdited = await call('adventures', { cookie });
 const adv = (Array.isArray(advEdited.data) ? advEdited.data : []).find(a => a.title === editedTitle);
 ok('diario aggiornato e senza fama', !!adv && adv.summary === 'Diario aggiornato' && !('fame' in adv), JSON.stringify(adv));
-const editedAgain = await call('sessions', { method: 'PUT', cookie, body: { uid: [date, 'Principale', editedTitle].join('|'), date, type: 'Principale', title: editedTitle, summary: 'Diario aggiornato', participants: [{ id: entry?.id, player_id: player.data.id, xp: 120 }] } });
+ok('voci XP e diario restano legati allo stesso ID sessione dopo la rinomina', !!adv && adv.session_uid === sessionUid, JSON.stringify(adv));
+const movedDate = '2099-01-02', movedTitle = 'Sessione spostata';
+const moved = await call('sessions', { method: 'PUT', cookie, body: { uid: sessionUid, date: movedDate, type: 'Principale', title: movedTitle, summary: 'Diario spostato', participants: [{ id: entry?.id, player_id: player.data.id, xp: 150 }] } });
+ok('spostare e rinominare una sessione mantiene lo stesso ID', moved.status === 200 && moved.data.uid === sessionUid && moved.data.date === movedDate && moved.data.title === movedTitle, JSON.stringify(moved.data));
+const entriesMoved = await call('entries', { cookie });
+const advMoved = await call('adventures', { cookie });
+ok('dopo lo spostamento voci XP e diario restano nella stessa sessione', Array.isArray(entriesMoved.data) && entriesMoved.data.some(e => e.player_id === player.data.id && e.title === movedTitle && e.date === movedDate && e.session_uid === sessionUid) && Array.isArray(advMoved.data) && advMoved.data.some(a => a.title === movedTitle && a.date === movedDate && a.session_uid === sessionUid), JSON.stringify(advMoved.data));
+const editedAgain = await call('sessions', { method: 'PUT', cookie, body: { uid: sessionUid, date: movedDate, type: 'Principale', title: movedTitle, summary: 'Diario aggiornato', participants: [{ id: entry?.id, player_id: player.data.id, xp: 120 }] } });
 ok('togliere un partecipante lo sposta nel cestino', editedAgain.status === 200, JSON.stringify(editedAgain.data));
 const entriesAfterRemove = await call('entries', { cookie });
 ok('voce XP del partecipante rimosso nel cestino', Array.isArray(entriesAfterRemove.data) && !entriesAfterRemove.data.some(e => e.player_id === player2.data.id), JSON.stringify(entriesAfterRemove.data));
@@ -117,6 +155,125 @@ ok('vecchia password non più valida', oldLogin.status === 401, 'status ' + oldL
 
 const newLogin = await call('login', { method: 'POST', body: { username: 'tester', password: 'nuova-password-456' } });
 ok('nuova password valida', newLogin.status === 200, 'status ' + newLogin.status);
+
+// Gestione account: creazione, elenco, cambio ruolo, cambio nome utente, password e attivazione.
+const accountEditor = await call('users', { method: 'POST', cookie, body: { username: 'editor-smoke', password: 'editor-password-123', role: 'editor' } });
+ok('admin crea un account editor', accountEditor.status === 201, JSON.stringify(accountEditor.data));
+const nomeDoppio = await call('users', { method: 'POST', cookie, body: { username: 'EDITOR-SMOKE', password: 'editor-password-123', role: 'viewer' } });
+ok('nome utente duplicato (senza distinzione maiuscole) respinto', nomeDoppio.status === 409, 'status ' + nomeDoppio.status);
+const ruoloFalso = await call('users', { method: 'POST', cookie, body: { username: 'ruolo-falso', password: 'editor-password-123', role: 'boss' } });
+ok('ruolo non valido respinto', ruoloFalso.status === 400, 'status ' + ruoloFalso.status);
+const passwordCorta = await call('users', { method: 'POST', cookie, body: { username: 'corta-smoke', password: 'corta', role: 'viewer' } });
+ok('password corta respinta', passwordCorta.status === 400, 'status ' + passwordCorta.status);
+const senzaPermesso = await call('users', { method: 'POST', body: { username: 'anonimo', password: 'anonimo-password-123', role: 'viewer' } });
+ok('creazione account senza sessione respinta', senzaPermesso.status === 401, 'status ' + senzaPermesso.status);
+
+const elencoUtenti = await call('users', { cookie });
+ok('elenco account senza hash password', elencoUtenti.status === 200 && elencoUtenti.data.some(u => u.username === 'editor-smoke') && !elencoUtenti.data.some(u => 'password_hash' in u || 'password_salt' in u), JSON.stringify(elencoUtenti.data));
+const accountEditorRiga = elencoUtenti.data.find(u => u.username === 'editor-smoke');
+const editorId = accountEditorRiga?.id;
+ok('account editor presente con ruolo editor', accountEditorRiga?.role === 'editor' && accountEditorRiga?.active === 1, JSON.stringify(accountEditorRiga));
+
+const loginEditor = await call('login', { method: 'POST', body: { username: 'editor-smoke', password: 'editor-password-123' } });
+const cookieEditorSmoke = (loginEditor.cookie.match(/__Host-arcamis_session=[^;]+/) || [])[0];
+ok('accesso account editor', loginEditor.status === 200 && loginEditor.data.role === 'editor' && !!cookieEditorSmoke, JSON.stringify(loginEditor.data));
+const listaDaEditor = await call('users', { cookie: cookieEditorSmoke });
+ok('editor non vede gli account (accesso negato)', [403, 404].includes(listaDaEditor.status), 'status ' + listaDaEditor.status);
+const modificaDaEditor = await call('users/' + editorId, { method: 'PUT', cookie: cookieEditorSmoke, body: { role: 'admin' } });
+ok('editor non modifica gli account (accesso negato)', [403, 404].includes(modificaDaEditor.status), 'status ' + modificaDaEditor.status);
+const eliminaDaEditor = await call('users/' + editorId, { method: 'DELETE', cookie: cookieEditorSmoke });
+ok('editor non elimina gli account (accesso negato)', [403, 404].includes(eliminaDaEditor.status), 'status ' + eliminaDaEditor.status);
+
+const rinomina = await call('users/' + editorId, { method: 'PUT', cookie, body: { username: 'Editor-Rinominato', role: 'viewer' } });
+ok('admin rinomina (in minuscolo) e cambia ruolo', rinomina.status === 200 && rinomina.data.username === 'editor-rinominato', JSON.stringify(rinomina.data));
+const daViewer = await call('players', { method: 'POST', cookie: cookieEditorSmoke, body: { name: 'Vietato', class: 'X', race: 'Y', level: '1' } });
+ok('il ruolo viewer non può aggiungere PG dopo il cambio ruolo', daViewer.status === 403, 'status ' + daViewer.status);
+const vecchioNome = await call('login', { method: 'POST', body: { username: 'editor-smoke', password: 'editor-password-123' } });
+ok('il vecchio nome utente non vale più', vecchioNome.status === 401, 'status ' + vecchioNome.status);
+const loginRinominato = await call('login', { method: 'POST', body: { username: 'editor-rinominato', password: 'editor-password-123' } });
+ok('accesso con il nuovo nome e ruolo viewer', loginRinominato.status === 200 && loginRinominato.data.username === 'editor-rinominato' && loginRinominato.data.role === 'viewer', JSON.stringify(loginRinominato.data));
+
+const secondoAccount = await call('users', { method: 'POST', cookie, body: { username: 'altro-smoke', password: 'altro-password-123', role: 'viewer' } });
+ok('secondo account creato', secondoAccount.status === 201, JSON.stringify(secondoAccount.data));
+const elencoDopo = await call('users', { cookie });
+const idSecondo = elencoDopo.data.find(u => u.username === 'altro-smoke')?.id;
+const rinominaDoppia = await call('users/' + idSecondo, { method: 'PUT', cookie, body: { username: 'EDITOR-RINOMINATO' } });
+ok('rinomina verso un nome esistente respinta', rinominaDoppia.status === 409, 'status ' + rinominaDoppia.status);
+const nomeCorto = await call('users/' + idSecondo, { method: 'PUT', cookie, body: { username: 'ab' } });
+ok('rinomina con nome troppo corto respinta', nomeCorto.status === 400, 'status ' + nomeCorto.status);
+const nomeConSpazi = await call('users/' + idSecondo, { method: 'PUT', cookie, body: { username: 'nome con spazi' } });
+ok('rinomina con caratteri non ammessi respinta', nomeConSpazi.status === 400, 'status ' + nomeConSpazi.status);
+const nomeLungo = await call('users/' + idSecondo, { method: 'PUT', cookie, body: { username: 'a'.repeat(31) } });
+ok('rinomina con nome troppo lungo respinta', nomeLungo.status === 400, 'status ' + nomeLungo.status);
+const ruoloNonValido = await call('users/' + idSecondo, { method: 'PUT', cookie, body: { role: 'capo' } });
+ok('cambio verso un ruolo non valido respinto', ruoloNonValido.status === 400, 'status ' + ruoloNonValido.status);
+const autoDeclassa = await call('users/' + me.data.id, { method: 'PUT', cookie, body: { role: 'editor' } });
+ok('admin non può togliere i propri permessi', autoDeclassa.status === 400, 'status ' + autoDeclassa.status);
+const autoElimina = await call('users/' + me.data.id, { method: 'DELETE', cookie });
+ok('admin non può eliminare il proprio account', autoElimina.status === 400, 'status ' + autoElimina.status);
+const protetto = await call('users', { method: 'POST', cookie, body: { username: 'arcamis-admin', password: 'protetto-password-123', role: 'admin' } });
+ok('account protetto creato per la prova', protetto.status === 201, JSON.stringify(protetto.data));
+const elencoConProtetto = await call('users', { cookie });
+const idProtetto = elencoConProtetto.data.find(u => u.username === 'arcamis-admin')?.id;
+const rinominaProtetto = await call('users/' + idProtetto, { method: 'PUT', cookie, body: { username: 'altro-admin' } });
+ok('account protetto non rinominabile', rinominaProtetto.status === 403, 'status ' + rinominaProtetto.status);
+
+const resetPassword = await call('users/' + editorId, { method: 'PUT', cookie, body: { password: 'reset-password-789' } });
+ok('admin reimposta la password', resetPassword.status === 200, JSON.stringify(resetPassword.data));
+const sessioneVecchia = await call('me', { cookie: cookieEditorSmoke });
+ok('la vecchia sessione dell’account è chiusa dopo il reset', sessioneVecchia.status === 401, 'status ' + sessioneVecchia.status);
+const loginVecchiaPassword = await call('login', { method: 'POST', body: { username: 'editor-rinominato', password: 'editor-password-123' } });
+ok('la vecchia password non vale più dopo il reset', loginVecchiaPassword.status === 401, 'status ' + loginVecchiaPassword.status);
+const loginReset = await call('login', { method: 'POST', body: { username: 'editor-rinominato', password: 'reset-password-789' } });
+ok('accesso con la nuova password reimpostata', loginReset.status === 200, 'status ' + loginReset.status);
+
+const spegni = await call('users/' + editorId, { method: 'PUT', cookie, body: { active: false } });
+ok('admin disattiva l’account', spegni.status === 200, JSON.stringify(spegni.data));
+const loginSpento = await call('login', { method: 'POST', body: { username: 'editor-rinominato', password: 'reset-password-789' } });
+ok('account disattivato: accesso respinto', loginSpento.status === 401, 'status ' + loginSpento.status);
+const riattiva = await call('users/' + editorId, { method: 'PUT', cookie, body: { active: true } });
+ok('admin riattiva l’account', riattiva.status === 200, JSON.stringify(riattiva.data));
+const loginRiattivato = await call('login', { method: 'POST', body: { username: 'editor-rinominato', password: 'reset-password-789' } });
+const cookieTotp = (loginRiattivato.cookie.match(/__Host-arcamis_session=[^;]+/) || [])[0];
+ok('accesso ripristinato dopo la riattivazione', loginRiattivato.status === 200 && !!cookieTotp, 'status ' + loginRiattivato.status);
+
+// Verifica in due passaggi (TOTP).
+const totpIniziale = await call('me/totp', { cookie: cookieTotp });
+ok('TOTP inizialmente spento', totpIniziale.status === 200 && totpIniziale.data.active === false, JSON.stringify(totpIniziale.data));
+const attivaSenzaSetup = await call('me/totp/enable', { method: 'POST', cookie: cookieTotp, body: { code: '123456' } });
+ok('TOTP non si attiva senza configurazione', attivaSenzaSetup.status === 400, 'status ' + attivaSenzaSetup.status);
+const setupTotp = await call('me/totp/setup', { method: 'POST', cookie: cookieTotp });
+ok('setup TOTP restituisce segreto e collegamento', setupTotp.status === 200 && typeof setupTotp.data.secret === 'string' && setupTotp.data.secret.length > 0 && String(setupTotp.data.uri).startsWith('otpauth://totp/'), JSON.stringify(setupTotp.data));
+const totpSecret = setupTotp.data.secret;
+const attivaCodiceSbagliato = await call('me/totp/enable', { method: 'POST', cookie: cookieTotp, body: { code: '12' } });
+ok('TOTP non si attiva con un codice non valido', attivaCodiceSbagliato.status === 400, 'status ' + attivaCodiceSbagliato.status);
+const attivaTotp = await call('me/totp/enable', { method: 'POST', cookie: cookieTotp, body: { code: totpCode(totpSecret) } });
+ok('TOTP attivato con il codice giusto', attivaTotp.status === 200, JSON.stringify(attivaTotp.data));
+const totpDopo = await call('me/totp', { cookie: cookieTotp });
+ok('TOTP risulta attivo', totpDopo.status === 200 && totpDopo.data.active === true, JSON.stringify(totpDopo.data));
+const loginSenzaCodice = await call('login', { method: 'POST', body: { username: 'editor-rinominato', password: 'reset-password-789' } });
+ok('login con TOTP attivo: manca il codice, respinto', loginSenzaCodice.status === 401, 'status ' + loginSenzaCodice.status);
+const loginCodiceSbagliato = await call('login', { method: 'POST', body: { username: 'editor-rinominato', password: 'reset-password-789', code: totpCode(totpSecret, 10) } });
+ok('login con TOTP attivo: codice sbagliato, respinto', loginCodiceSbagliato.status === 401, 'status ' + loginCodiceSbagliato.status);
+const loginConCodice = await call('login', { method: 'POST', body: { username: 'editor-rinominato', password: 'reset-password-789', code: totpCode(totpSecret) } });
+ok('login con TOTP attivo e codice giusto', loginConCodice.status === 200, JSON.stringify(loginConCodice.data));
+const spegniSenzaCodice = await call('me/totp/disable', { method: 'POST', cookie: cookieTotp, body: { password: 'reset-password-789' } });
+ok('TOTP non si spegne senza codice', spegniSenzaCodice.status === 403, 'status ' + spegniSenzaCodice.status);
+const spegniPasswordErrata = await call('me/totp/disable', { method: 'POST', cookie: cookieTotp, body: { password: 'sbagliata-password-123', code: totpCode(totpSecret) } });
+ok('TOTP non si spegne con la password sbagliata', spegniPasswordErrata.status === 403, 'status ' + spegniPasswordErrata.status);
+const spegniTotp = await call('me/totp/disable', { method: 'POST', cookie: cookieTotp, body: { password: 'reset-password-789', code: totpCode(totpSecret) } });
+ok('TOTP spento con password e codice giusti', spegniTotp.status === 200, JSON.stringify(spegniTotp.data));
+const totpSpento = await call('me/totp', { cookie: cookieTotp });
+ok('TOTP risulta spento', totpSpento.status === 200 && totpSpento.data.active === false, JSON.stringify(totpSpento.data));
+const loginSenzaTotp = await call('login', { method: 'POST', body: { username: 'editor-rinominato', password: 'reset-password-789' } });
+ok('login senza codice dopo aver spento il TOTP', loginSenzaTotp.status === 200, 'status ' + loginSenzaTotp.status);
+
+const eliminato = await call('users/' + editorId, { method: 'DELETE', cookie });
+ok('admin elimina l’account', eliminato.status === 200, JSON.stringify(eliminato.data));
+const loginEliminato = await call('login', { method: 'POST', body: { username: 'editor-rinominato', password: 'reset-password-789' } });
+ok('account eliminato: accesso respinto', loginEliminato.status === 401, 'status ' + loginEliminato.status);
+const eliminaDiNuovo = await call('users/' + editorId, { method: 'DELETE', cookie });
+ok('eliminare un account già assente dà 404', eliminaDiNuovo.status === 404, 'status ' + eliminaDiNuovo.status);
 
 // Ruolo player: può usare solo Imprese & Licenze.
 const creatoPlayer = await call('users', { method: 'POST', cookie, body: { username: 'player-smoke', password: 'player-password-123', role: 'player' } });

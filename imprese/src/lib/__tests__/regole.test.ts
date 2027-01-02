@@ -6,7 +6,17 @@ import { votiNecessari, votoValido, rimuoviSocio, aggiungiSocio, parteCassaUscit
 import { contrattoTest } from './aiuti'
 import { attivaContratto, contrattiMassimi, righeContratti, subentraContratto, totaliRendite } from '../contratti'
 import { verificaUpgrade, requisitiLivello, eseguiUpgrade, requisitiSoddisfatti } from '../requisiti'
-import { patenteValidaDelSocio, rinnovaPatente, rilasciaPatente, scadenzePatenti, costoPatente, impostaPatentiMaster } from '../licenze'
+import {
+  patenteValidaDelSocio,
+  rinnovaPatente,
+  annullaRinnovoPatente,
+  rinnovoAnnullabile,
+  rilasciaPatente,
+  scadenzePatenti,
+  costoPatente,
+  impostaPatentiMaster,
+} from '../licenze'
+import { impostaOrto } from '../azioni'
 import { assegnaSanzione, sospensioneGraveAttiva, segnalatoAllaCamera, regolarizzaSanzione } from '../sanzioni'
 import { creaAlleanza, creaJointVenture, ripartoJointVenture, erroriAlleanza, costoAlleanza } from '../alleanze'
 import { riepilogoDiscord } from '../discord'
@@ -58,6 +68,18 @@ describe('Fondazione', () => {
       expect(imp.soci[0].patenti.map((p) => p.sigla)).toEqual([sigla])
       expect(requisitiSoddisfatti(requisitiLivello(imp, 1, 1))).toBe(true)
     }
+  })
+
+  it('il livello mestiere si ferma a 5', () => {
+    const imp = creaImpresa({
+      nome: 'Bottega Test',
+      settore: 'Osteria',
+      bonusCompetenza: 0,
+      soci: [{ ...sociFondazione[0], livelloMestiere: 9 }, sociFondazione[1]],
+    })
+    expect(imp.soci[0].livelloMestiere).toBe(5)
+    const conCiro = aggiungiSocio(imp, { nome: 'Ciro', mestiere: 'Fabbro', livelloMestiere: 8, ruolo: 'socio' }, 2).impresa
+    expect(conCiro.soci[2].livelloMestiere).toBe(5)
   })
 
   it('crea una Bottega Artigiana al Livello 1 con cassa 30 e 2 soci', () => {
@@ -147,11 +169,33 @@ describe('Chiusura mese', () => {
   })
 
   it('le voci proposte includono contratti attivi, orto, affitti e dipendenti', () => {
-    const imp = impresaFondata({ livello: 2, meseFondazione: 1, meseCorrente: 4, orto: true, dipendenti: ['d1', 'd2'] })
+    const imp = impresaFondata({ livello: 2, meseFondazione: 1, meseCorrente: 4, orto: 1, dipendenti: ['d1', 'd2'] })
     imp.affitti = [{ id: 'a1', nome: 'Magazzino', valoreStruttura: 200, percentuale: 0.1 }]
     imp.contratti = [{ id: 'c1', sigla: 'P.M.C.', socioId: imp.soci[0].id }]
     const voci = preparaVoci(imp, 4)
-    expect(voci.entrate.map((v) => v.importo)).toEqual([50, 30, 20, 20])
+    expect(voci.entrate.map((v) => v.importo)).toEqual([50, 15, 20, 20])
+  })
+
+  it('orti: massimo 2, 15 Mo al mese ciascuno, la disattivazione rimborsa l investimento', () => {
+    let imp = impresaFondata({ cassa: 200, meseCorrente: 1 })
+    imp = impostaOrto(imp, true).impresa
+    expect(imp.orto).toBe(1)
+    expect(imp.cassa).toBe(120)
+    expect(preparaVoci(imp, 1).entrate.find((v) => v.voce.includes('Orto'))?.importo).toBe(15)
+    imp = impostaOrto(imp, true).impresa
+    expect(imp.orto).toBe(2)
+    expect(imp.cassa).toBe(40)
+    expect(preparaVoci(imp, 1).entrate.find((v) => v.voce.toLowerCase().includes('ort'))?.importo).toBe(30)
+    expect(() => impostaOrto(imp, true)).toThrow(/Massimo 2/)
+    imp = impostaOrto(imp, false).impresa
+    expect(imp.orto).toBe(1)
+    expect(imp.cassa).toBe(120)
+    expect(preparaVoci(imp, 1).entrate.find((v) => v.voce.includes('Orto'))?.importo).toBe(15)
+    // Un orto attivato nei mesi precedenti non viene rimborsato.
+    imp = impostaOrto({ ...imp, meseCorrente: 2 }, false).impresa
+    expect(imp.orto).toBe(0)
+    expect(imp.cassa).toBe(120)
+    expect(preparaVoci(imp, 2).entrate.some((v) => v.voce.toLowerCase().includes('ort'))).toBe(false)
   })
 })
 
@@ -340,6 +384,17 @@ describe('Requisiti, licenze e upgrade', () => {
     expect(patenteValidaDelSocio(r.impresa.soci[0], 'P.M.C.', 37)).toBe(true)
     expect(patenteValidaDelSocio(r.impresa.soci[0], 'P.M.C.', 72)).toBe(true)
     expect(patenteValidaDelSocio(r.impresa.soci[0], 'P.M.C.', 73)).toBe(false)
+  })
+
+  it('un rinnovo fatto per errore si può annullare nello stesso mese', () => {
+    const imp = impresaFondata({ meseCorrente: 1, cassa: 200 })
+    const r = rinnovaPatente(imp, imp.soci[0].id, 'P.M.C.')
+    expect(r.impresa.cassa).toBe(150)
+    expect(rinnovoAnnullabile(r.impresa, imp.soci[0].id, 'P.M.C.')).toBe(true)
+    const undo = annullaRinnovoPatente(r.impresa, imp.soci[0].id, 'P.M.C.')
+    expect(undo.impresa.cassa).toBe(200)
+    expect(undo.impresa.soci[0].patenti[0].scadenzaMese).toBe(37)
+    expect(rinnovoAnnullabile(undo.impresa, imp.soci[0].id, 'P.M.C.')).toBe(false)
   })
 
   it('dal Livello 3 le licenze dei soci costano il 10% in meno', () => {

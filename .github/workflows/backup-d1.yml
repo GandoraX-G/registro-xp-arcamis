@@ -1,6 +1,6 @@
-# Backup del database D1 ogni notte, più il ripristino a mano.
-# L'archivio sta su GitHub per un anno. Se ci sono i secret R2_* ne tiene
-# anche una copia nel bucket R2 indicato, fuori da GitHub.
+# Backup del database D1 ogni notte su GitHub (archivio di un anno).
+# Il backup automatico in R2 è nel Worker separato backup-worker/.
+# Se ci sono i secret R2_* questa pipeline ne tiene anche una copia nel bucket R2 indicato.
 name: Backup del database D1
 
 on:

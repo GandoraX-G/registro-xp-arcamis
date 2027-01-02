@@ -121,10 +121,9 @@ const chiusureInverse = computed(() => [...props.impresa.chiusure].reverse())
   <section class="card">
     <h3>Lavoro al Banco</h3>
     <p class="piccolo muto">
-      Solo nei mesi senza contratti attivi. Un socio con patente valida usa il Downtime:
-      {{ regolamento.banco.provePerMese }} prova di Carisma (Persuasione) al mese per Impresa.
-      Materiali massimi al Livello {{ impresa.livello }}: {{ formattaMo(massimoMateriali) }}.
-      Ricarico: {{ testoRicarico }}.
+      È il modo per far guadagnare l'Impresa nei mesi senza contratti attivi. Un socio con patente valida usa il Downtime:
+      {{ regolamento.banco.provePerMese }} prova di Carisma (Persuasione) al mese per Impresa. Materiali massimi al Livello
+      {{ impresa.livello }}: {{ formattaMo(massimoMateriali) }}. Ricarico: {{ testoRicarico }}.
     </p>
     <p v-if="!bancoInfo.consentito" class="piccolo muto">Non consentito: {{ bancoInfo.motivo }}</p>
     <template v-else>
@@ -154,13 +153,18 @@ const chiusureInverse = computed(() => [...props.impresa.chiusure].reverse())
 
   <!-- Entrate -->
   <section class="card">
-    <h3>Entrate del mese</h3>
+    <h3>Entrate dell'Impresa nel mese</h3>
     <p v-if="noteProposte.length" class="piccolo muto">
       <span v-for="(n, i) in noteProposte" :key="i">• {{ n }}<br /></span>
     </p>
+    <p class="avviso-box">
+      Inserisci solo il denaro che entra davvero nell'Impresa: vendite, contratti, orti, affitti, Dipendenti e Lavoro al Banco.
+      Non inserire denaro personale dei PG (per esempio fondi di emergenza guadagnati come avventurieri): non è fatturato
+      dell'Impresa, non si paga la Tassa Camera e non si divide con i soci.
+    </p>
     <p class="piccolo muto">
-      Le rendite dei contratti, l'orto, gli affitti e i Dipendenti sono proposti in automatico. Aggiungi vendita diretta
-      ({{ testoVenditaDiretta }} sul costo dei materiali) e altre entrate.
+      Le rendite dei contratti, degli orti, degli affitti e dei Dipendenti sono proposte in automatico. Aggiungi vendita diretta
+      ({{ testoVenditaDiretta }} sul costo dei materiali) e le altre entrate dell'Impresa.
     </p>
     <table class="tabella voci-modifica">
       <thead>

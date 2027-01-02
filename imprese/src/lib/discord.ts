@@ -1,4 +1,4 @@
-import { formattaMo, formattaNumero, regolamento } from './util'
+import { formattaMo, formattaNumero, normalizzaOrti, regolamento } from './util'
 import { datiLivello } from './requisiti'
 import { righeContratti, contrattiMassimi } from './contratti'
 import { scadenzePatenti } from './licenze'
@@ -56,7 +56,10 @@ export function riepilogoDiscord(impresa: Impresa): string {
   out.push('')
 
   out.push('### 📈 Altre entrate')
-  out.push(`- Orto in sede: ${impresa.orto ? `${formattaMo(regolamento.orto.rendita)}/mese` : 'no'}`)
+  const orti = normalizzaOrti(impresa.orto)
+  out.push(
+    `- Orto in sede: ${orti > 0 ? `${orti}/${regolamento.orto.massimo} · ${formattaMo(orti * regolamento.orto.rendita)}/mese` : 'no'}`,
+  )
   if (sospensioneGraveAttiva(impresa, mese)) out.push('- Affitti: ⚠️ sospesi da sanzione Grave')
   for (const a of impresa.affitti) {
     out.push(`- Affitto ${a.nome}: ${formattaNumero(a.valoreStruttura * a.percentuale)} ${regolamento.valuta}/mese (${Math.round(a.percentuale * 100)}% di ${a.valoreStruttura})`)

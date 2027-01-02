@@ -1,4 +1,4 @@
-import { arrotonda, clona, nuovoId, regolamento } from './util'
+import { arrotonda, clona, normalizzaOrti, nuovoId, regolamento } from './util'
 import { righeContratti } from './contratti'
 import { sospensioneGraveAttiva, multeDaPagare, etichettaGravita, multaSanzione } from './sanzioni'
 import { manutenzioniDaPagare, isMeseVersamentoTassa, importoManutenzione, nuovaScadenzaManutenzione } from './scadenze'
@@ -25,7 +25,13 @@ export function preparaVoci(impresa: Impresa, mese: number = impresa.meseCorrent
     }
   }
 
-  if (impresa.orto) entrate.push({ voce: 'Orto in sede', importo: regolamento.orto.rendita })
+  const orti = normalizzaOrti(impresa.orto)
+  if (orti > 0) {
+    entrate.push({
+      voce: orti === 1 ? 'Orto in sede' : `Orti in sede (${orti})`,
+      importo: arrotonda(orti * regolamento.orto.rendita),
+    })
+  }
 
   if (sospensioneGraveAttiva(impresa, mese)) {
     if (impresa.affitti.length) note.push('Affitti sospesi da sanzione Grave')

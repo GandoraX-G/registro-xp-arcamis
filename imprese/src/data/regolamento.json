@@ -1,6 +1,9 @@
 {
   "valuta": "Mo",
   "regno": "Arcamis",
+  "mestieri": {
+    "livelloMassimo": 5
+  },
   "tempo": {
     "manutenzioneMesi": 36,
     "patenteDurataMesi": 36,
@@ -170,9 +173,9 @@
     { "sigla": "P.O.E.", "nome": "Contratto di fornitura P.O.E.", "investimento": 750, "rendita": 500 }
   ],
   "orto": {
-    "massimo": 1,
+    "massimo": 2,
     "investimento": 80,
-    "rendita": 30
+    "rendita": 15
   },
   "affitto": {
     "percentualeMin": 0.10,
